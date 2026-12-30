@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IR Voice — Chat</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main id="app">
+ <section id="login" class="card">
+  <h1>IR Voice</h1>
+  <p class="muted">Chat with friends. Log in with a code sent to your email.</p>
+  <label>Email<input id="email" type="email" autocomplete="email" placeholder="you@example.com"></label>
+  <button id="sendCode">Send code to my email</button>
+  <div id="codeBox" hidden>
+   <label>6-digit code<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456"></label>
+   <button id="verify">Log in</button>
+   <p class="muted">The code was sent to your email. Check spam too. It expires in 1 hour.</p>
+  </div>
+  <p id="loginError" class="error"></p>
+ </section>
+
+ <section id="main" hidden>
+  <header>
+   <strong>IR Voice</strong><span id="meLabel"></span>
+   <button id="logout" class="ghost">Log out</button>
+  </header>
+  <div class="layout">
+   <aside>
+    <h2>Profile</h2>
+    <label>Username<input id="username" placeholder="your_name"></label>
+    <label>Display name<input id="displayName"></label>
+    <label>Bio<input id="bio"></label>
+    <button id="saveProfile">Save profile</button>
+
+    <h2>Find friends</h2>
+    <div class="row"><input id="searchQ" placeholder="Username or email"><button id="searchBtn">Search</button></div>
+    <div id="searchResults"></div>
+
+    <h2>Friend requests</h2><div id="requests"></div>
+    <h2>Friends</h2><div id="friends"></div>
+
+    <h2>New group</h2>
+    <label>Group name<input id="groupName"></label>
+    <div id="groupMembers"></div>
+    <button id="createGroup">Create group</button>
+
+    <h2>Stories</h2><div id="stories"></div>
+    <label>Your story<input id="storyText" placeholder="Say something"></label>
+    <button id="postStory">Post story</button>
+
+    <h2>Channels</h2><div id="channels"></div>
+    <label>Channel name<input id="channelName"></label>
+    <button id="createChannel">Create channel</button>
+
+    <h2>Chats</h2><div id="chats"></div>
+   </aside>
+
+   <section class="chatpane">
+    <div class="row" style="align-items:center">
+     <h2 id="chatTitle" style="flex:1">Pick a chat</h2>
+     <button id="voiceCallBtn">Voice call</button>
+     <button id="videoCallBtn">Video call</button>
+    </div>
+    <div id="callArea" hidden>
+     <div id="callStatus" class="muted"></div>
+     <div id="videoGrid"></div>
+     <div class="row">
+      <button id="muteBtn" class="ghost">Mute</button>
+      <button id="camBtn" class="ghost">Camera off</button>
+      <button id="endCallBtn" style="background:#ef4444;color:#fff">End call</button>
+     </div>
+    </div>
+    <div id="messages"></div>
+    <div class="row">
+     <button id="stickerBtn" class="ghost">😀</button>
+     <button id="photoBtn" class="ghost">Photo</button>
+     <button id="voiceMsgBtn" class="ghost">Voice</button>
+     <button id="locationBtn" class="ghost">Location</button>
+     <input type="file" id="fileInput" accept="image/*" hidden>
+    </div>
+    <div id="stickers" hidden></div>
+    <div class="row">
+     <input id="messageText" placeholder="Write a message">
+     <button id="sendMsg">Send</button>
+    </div>
+   </section>
+  </div>
+  <p id="error" class="error"></p>
+ </section>
+</main>
+
+<div id="incoming" class="card" hidden style="position:fixed;inset:auto 16px 16px 16px;z-index:9">
+ <h2 id="incomingText">Incoming call</h2>
+ <div class="row">
+  <button id="acceptCall">Accept</button>
+  <button id="rejectCall" style="background:#ef4444;color:#fff">Reject</button>
+ </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script src="calls.js"></script>
+</body>
+</html>
