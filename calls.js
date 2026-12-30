@@ -1,4 +1,4 @@
-// IR Voice calls: WebRTC peer-to-peer, 1:1 and small-group mesh
+// IR Call calls: WebRTC peer-to-peer, 1:1 and small-group mesh
 // (one connection per person; good for about 4-8 people).
 // Signaling: Supabase Realtime private broadcast. Each user listens on
 // topic "user-<their id>" (RLS in schema.sql) and sends to the other

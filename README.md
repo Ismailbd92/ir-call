@@ -1,4 +1,4 @@
-# IR Voice
+# IR Call
 
 Chat, voice and video calls with friends — in the browser, no install needed.
 

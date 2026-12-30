@@ -1,4 +1,4 @@
-// IR Voice public config. The publishable key is meant for browsers;
+// IR Call public config. The publishable key is meant for browsers;
 // data is protected by Row Level Security in supabase/schema.sql.
 window.IRVOICE_CONFIG = {
   supabaseUrl: 'https://loyxagovkliorfbesytl.supabase.co',

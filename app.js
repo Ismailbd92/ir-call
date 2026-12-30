@@ -1,4 +1,4 @@
-// IR Voice — Supabase static site.
+// IR Call — Supabase static site.
 // Auth: email OTP code (code arrives by email only, never shown on screen).
 // Data: Postgres tables + RLS (see ../supabase/schema.sql).
 // Calls: WebRTC, signaling over Supabase Realtime private broadcast (calls.js).

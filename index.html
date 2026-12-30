@@ -3,13 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>IR Voice — Chat</title>
+<title>IR Call — Chat</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b7a6e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="IR Call">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
 </head>
 <body>
 <main id="app">
  <section id="login" class="card">
-  <h1>IR Voice</h1>
+  <h1>IR Call</h1>
   <p class="muted">Chat with friends. Log in with a code sent to your email.</p>
   <label>Email<input id="email" type="email" autocomplete="email" placeholder="you@example.com"></label>
   <button id="sendCode">Send code to my email</button>
@@ -23,7 +31,7 @@
 
  <section id="main" hidden>
   <header>
-   <strong>IR Voice</strong><span id="meLabel"></span>
+   <strong>IR Call</strong><span id="meLabel"></span>
    <button id="logout" class="ghost">Log out</button>
   </header>
   <div class="layout">
@@ -103,5 +111,8 @@
 <script src="config.js"></script>
 <script src="app.js"></script>
 <script src="calls.js"></script>
+<script>
+if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
+</script>
 </body>
 </html>
