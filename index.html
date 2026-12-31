@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>IR Call — Chat</title>
 <link rel="stylesheet" href="styles.css">
 <link rel="manifest" href="manifest.webmanifest">
@@ -16,133 +16,237 @@
 </head>
 <body>
 <main id="app">
- <section id="login" class="card">
-  <h1>IR Call</h1>
-  <p class="muted">Chat with friends. Open your account free.</p>
+ <!-- ===================== LOGIN ===================== -->
+ <section id="login">
+  <div class="login-card">
+   <div class="logo">IR</div>
+   <h1>IR Call</h1>
+   <p class="muted center">Chat with friends. Open your account free.</p>
 
-  <div id="phonePane">
-   <label>Phone number</label>
-   <div class="row">
-    <select id="countryCode" aria-label="Country code">
-     <option value="880" selected>Bangladesh +880</option>
-     <option value="39">Italy +39</option>
-     <option value="91">India +91</option>
-     <option value="92">Pakistan +92</option>
-     <option value="44">UK +44</option>
-     <option value="1">USA +1</option>
-     <option value="971">UAE +971</option>
-     <option value="966">Saudi Arabia +966</option>
-     <option value="60">Malaysia +60</option>
-     <option value="65">Singapore +65</option>
-     <option value="61">Australia +61</option>
-     <option value="49">Germany +49</option>
-     <option value="33">France +33</option>
-     <option value="34">Spain +34</option>
-     <option value="974">Qatar +974</option>
-     <option value="965">Kuwait +965</option>
-     <option value="968">Oman +968</option>
-     <option value="973">Bahrain +973</option>
-    </select>
-    <input id="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="01XXXXXXXXX">
+   <div id="phonePane">
+    <label>Phone number</label>
+    <div class="row">
+     <select id="countryCode" aria-label="Country code">
+      <option value="880" selected>Bangladesh +880</option>
+      <option value="39">Italy +39</option>
+      <option value="91">India +91</option>
+      <option value="92">Pakistan +92</option>
+      <option value="44">UK +44</option>
+      <option value="1">USA +1</option>
+      <option value="971">UAE +971</option>
+      <option value="966">Saudi Arabia +966</option>
+      <option value="60">Malaysia +60</option>
+      <option value="65">Singapore +65</option>
+      <option value="61">Australia +61</option>
+      <option value="49">Germany +49</option>
+      <option value="33">France +33</option>
+      <option value="34">Spain +34</option>
+      <option value="974">Qatar +974</option>
+      <option value="965">Kuwait +965</option>
+      <option value="968">Oman +968</option>
+      <option value="973">Bahrain +973</option>
+     </select>
+     <input id="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="01XXXXXXXXX">
+    </div>
+    <label>Your name<input id="phoneName" autocomplete="name" placeholder="Your name (new account)"></label>
+    <label>Password<input id="phonePassword" type="password" autocomplete="current-password" placeholder="At least 6 characters"></label>
+    <button id="phoneSubmit" class="primary wide">Continue</button>
+    <p class="muted small">New here? Write your name and tap Continue — your account opens. Already have an account? Just write your number and password.</p>
    </div>
-   <label>Your name<input id="phoneName" autocomplete="name" placeholder="Your name (new account)"></label>
-   <label>Password<input id="phonePassword" type="password" autocomplete="current-password" placeholder="At least 6 characters"></label>
-   <button id="phoneSubmit">Continue</button>
-   <p class="muted">New here? Write your name and tap Continue — your account opens. Already have an account? Just write your number and password.</p>
-  </div>
 
-  <div id="emailPane" hidden>
-   <label>Email<input id="email" type="email" autocomplete="email" placeholder="you@example.com"></label>
-   <button id="sendCode">Send code to my email</button>
-   <div id="codeBox" hidden>
-    <label>6-digit code<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456"></label>
-    <button id="verify">Log in</button>
-    <p class="muted">Check your email (spam too). Tap the link in the email, or write the 6-digit code here if one is shown. It expires in 1 hour.</p>
+   <div id="emailPane" hidden>
+    <label>Email<input id="email" type="email" autocomplete="email" placeholder="you@example.com"></label>
+    <button id="sendCode" class="primary wide">Send code to my email</button>
+    <div id="codeBox" hidden>
+     <label>6-digit code<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456"></label>
+     <button id="verify" class="primary wide">Log in</button>
+     <p class="muted small">Check your email (spam too). Tap the link in the email, or write the 6-digit code here if one is shown. It expires in 1 hour.</p>
+    </div>
+    <button id="usePhone" class="linkbtn" type="button">Use phone number</button>
    </div>
-   <button id="usePhone" class="linkbtn" type="button">Use phone number</button>
-  </div>
 
-  <div class="divider"><span>or</span></div>
-  <button id="useEmail" class="ghost wide" type="button">Use email code</button>
-  <button id="googleLogin" class="google" type="button">Continue with Google</button>
-  <p id="loginError" class="error"></p>
+   <div class="divider"><span>or</span></div>
+   <button id="useEmail" class="ghost wide" type="button">Use email code</button>
+   <button id="googleLogin" class="google wide" type="button">Continue with Google</button>
+   <p id="loginError" class="error"></p>
+  </div>
  </section>
 
+ <!-- ===================== MAIN APP ===================== -->
  <section id="main" hidden>
-  <header>
-   <strong>IR Call</strong><span id="meLabel"></span>
-   <button id="logout" class="ghost">Log out</button>
+  <header id="appbar">
+   <strong class="appname">IR Call</strong>
+   <span id="meLabel" class="melabel"></span>
+   <button id="headerCamera" class="iconbtn dark" aria-label="Camera" type="button">
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>
+   </button>
+   <button id="menuBtn" class="iconbtn dark" aria-label="Menu" type="button">
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
+   </button>
+   <div id="menuDrop" hidden>
+    <button type="button" data-menu="Profile">Profile</button>
+    <button type="button" data-menu="group">New group</button>
+    <button type="button" data-menu="Contacts">Find friends</button>
+    <button type="button" data-menu="logout">Log out</button>
+   </div>
   </header>
-  <div class="layout">
-   <aside>
-    <h2>Profile</h2>
+
+  <!-- Chats tab -->
+  <div id="viewChats" class="view">
+   <div class="searchbar">
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input id="chatSearch" placeholder="Search">
+   </div>
+   <div id="chats" class="list"></div>
+   <h2 class="section">New group</h2>
+   <div class="pad">
+    <label>Group name<input id="groupName" placeholder="Group name"></label>
+    <div id="groupMembers"></div>
+    <button id="createGroup" class="primary">Create group</button>
+   </div>
+  </div>
+
+  <!-- Updates tab: stories + channels -->
+  <div id="viewUpdates" class="view" hidden>
+   <h2 class="section">Status</h2>
+   <div id="storiesRow">
+    <div id="stories" class="stories"></div>
+    <div class="row story-add">
+     <input id="storyText" placeholder="Write your story">
+     <button id="postStory" class="primary small">Post</button>
+    </div>
+   </div>
+   <h2 class="section">Channels</h2>
+   <div id="channels" class="list"></div>
+   <div class="pad row">
+    <input id="channelName" placeholder="New channel name">
+    <button id="createChannel" class="primary small">Create</button>
+   </div>
+  </div>
+
+  <!-- Calls tab -->
+  <div id="viewCalls" class="view" hidden>
+   <p class="muted pad">Tap the phone or video icon to call a friend. In a group chat, call buttons ring everyone in the group.</p>
+   <div id="callFriends" class="list"></div>
+  </div>
+
+  <!-- Contacts tab -->
+  <div id="viewContacts" class="view" hidden>
+   <h2 class="section">Find friends</h2>
+   <div class="pad row">
+    <input id="searchQ" placeholder="Username, phone or email">
+    <button id="searchBtn" class="primary small">Search</button>
+   </div>
+   <div id="searchResults" class="list"></div>
+   <h2 class="section">Friend requests</h2>
+   <div id="requests" class="list"></div>
+   <h2 class="section">Friends</h2>
+   <div id="friends" class="list"></div>
+  </div>
+
+  <!-- Profile / Me tab -->
+  <div id="viewProfile" class="view" hidden>
+   <div class="profile-head">
+    <div id="myAvatar" class="avatar big">?</div>
+    <div>
+     <div id="myName" class="myname">Me</div>
+     <div id="myPhone" class="muted small"></div>
+    </div>
+   </div>
+   <div class="pad">
     <label>Username<input id="username" placeholder="your_name"></label>
     <label>Display name<input id="displayName"></label>
     <label>Bio<input id="bio"></label>
-    <button id="saveProfile">Save profile</button>
-
-    <h2>Find friends</h2>
-    <div class="row"><input id="searchQ" placeholder="Username, phone or email"><button id="searchBtn">Search</button></div>
-    <div id="searchResults"></div>
-
-    <h2>Friend requests</h2><div id="requests"></div>
-    <h2>Friends</h2><div id="friends"></div>
-
-    <h2>New group</h2>
-    <label>Group name<input id="groupName"></label>
-    <div id="groupMembers"></div>
-    <button id="createGroup">Create group</button>
-
-    <h2>Stories</h2><div id="stories"></div>
-    <label>Your story<input id="storyText" placeholder="Say something"></label>
-    <button id="postStory">Post story</button>
-
-    <h2>Channels</h2><div id="channels"></div>
-    <label>Channel name<input id="channelName"></label>
-    <button id="createChannel">Create channel</button>
-
-    <h2>Chats</h2><div id="chats"></div>
-   </aside>
-
-   <section class="chatpane">
-    <div class="row" style="align-items:center">
-     <h2 id="chatTitle" style="flex:1">Pick a chat</h2>
-     <button id="voiceCallBtn">Voice call</button>
-     <button id="videoCallBtn">Video call</button>
-    </div>
-    <div id="callArea" hidden>
-     <div id="callStatus" class="muted"></div>
-     <div id="videoGrid"></div>
-     <div class="row">
-      <button id="muteBtn" class="ghost">Mute</button>
-      <button id="camBtn" class="ghost">Camera off</button>
-      <button id="endCallBtn" style="background:#ef4444;color:#fff">End call</button>
-     </div>
-    </div>
-    <div id="messages"></div>
-    <div class="row">
-     <button id="stickerBtn" class="ghost">😀</button>
-     <button id="photoBtn" class="ghost">Photo</button>
-     <button id="voiceMsgBtn" class="ghost">Voice</button>
-     <button id="locationBtn" class="ghost">Location</button>
-     <input type="file" id="fileInput" accept="image/*" hidden>
-    </div>
-    <div id="stickers" hidden></div>
-    <div class="row">
-     <input id="messageText" placeholder="Write a message">
-     <button id="sendMsg">Send</button>
-    </div>
-   </section>
+    <button id="saveProfile" class="primary wide">Save profile</button>
+    <button id="logout" class="danger wide">Log out</button>
+   </div>
   </div>
-  <p id="error" class="error"></p>
+
+  <!-- Chat screen (full-screen over tabs) -->
+  <div id="viewChat" hidden>
+   <header id="chatbar">
+    <button id="backBtn" class="iconbtn" aria-label="Back" type="button">
+     <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <div id="chatAvatar" class="avatar">?</div>
+    <div class="chat-head-text">
+     <div id="chatTitle">Chat</div>
+     <div id="chatStatus" class="chat-status"></div>
+    </div>
+    <button id="voiceCallBtn" class="iconbtn" aria-label="Voice call" type="button">
+     <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.2.4 2.4.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"/></svg>
+    </button>
+    <button id="videoCallBtn" class="iconbtn" aria-label="Video call" type="button">
+     <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z"/></svg>
+    </button>
+   </header>
+
+   <div id="callArea" hidden>
+    <div id="callStatus" class="muted"></div>
+    <div id="videoGrid"></div>
+    <div class="row call-controls">
+     <button id="muteBtn" class="ghost">Mute</button>
+     <button id="camBtn" class="ghost">Camera off</button>
+     <button id="endCallBtn" class="danger">End call</button>
+    </div>
+   </div>
+
+   <div id="messages"></div>
+   <div id="stickers" hidden></div>
+   <div id="attachRow" class="row" hidden>
+    <button id="stickerBtn" class="ghost small" type="button">😀 Sticker</button>
+    <button id="photoBtn" class="ghost small" type="button">Photo</button>
+    <button id="locationBtn" class="ghost small" type="button">Location</button>
+    <input type="file" id="fileInput" accept="image/*" hidden>
+   </div>
+   <div id="inputBar">
+    <button id="attachBtn" class="roundbtn" aria-label="Attach" type="button">
+     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+    <input id="messageText" placeholder="Message">
+    <button id="voiceMsgBtn" class="roundbtn" aria-label="Voice message" type="button">
+     <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-2.1A7 7 0 0 0 19 12h-2z"/></svg>
+    </button>
+    <button id="sendMsg" class="roundbtn send" aria-label="Send" type="button">
+     <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M3 20v-6l8-2-8-2V4l19 8-19 8z"/></svg>
+    </button>
+   </div>
+  </div>
+
+  <p id="error" class="error pad"></p>
+
+  <button id="fabNew" aria-label="New chat" type="button">
+   <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-9 9H7V9h4v2zm6 0h-4V9h4v2zM12 6h4v2h-4V6z" opacity=".95"/><path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4 8.5-8.5z" fill="#fff"/></svg>
+  </button>
+  <nav id="tabbar">
+   <button class="tab active" data-tab="Chats" type="button">
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z"/></svg>
+    <span>Chats</span>
+   </button>
+   <button class="tab" data-tab="Updates" type="button">
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9" stroke-dasharray="4 3"/><circle cx="12" cy="12" r="3.5" fill="currentColor" stroke="none"/></svg>
+    <span>Updates</span>
+   </button>
+   <button class="tab" data-tab="Contacts" type="button">
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M16 11a4 4 0 1 0-4-4 4 4 0 0 0 4 4zM8 13c-2.7 0-8 1.3-8 4v3h16v-3c0-2.7-5.3-4-8-4z" transform="translate(2 0) scale(0.92)"/></svg>
+    <span>Contacts</span>
+   </button>
+   <button class="tab" data-tab="Calls" type="button">
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.2.4 2.4.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"/></svg>
+    <span>Calls</span>
+   </button>
+  </nav>
  </section>
 </main>
 
-<div id="incoming" class="card" hidden style="position:fixed;inset:auto 16px 16px 16px;z-index:9">
- <h2 id="incomingText">Incoming call</h2>
- <div class="row">
-  <button id="acceptCall">Accept</button>
-  <button id="rejectCall" style="background:#ef4444;color:#fff">Reject</button>
+<div id="incoming" hidden>
+ <div class="incoming-card">
+  <div class="avatar big center">📞</div>
+  <h2 id="incomingText">Incoming call</h2>
+  <div class="row">
+   <button id="acceptCall" class="primary">Accept</button>
+   <button id="rejectCall" class="danger">Reject</button>
+  </div>
  </div>
 </div>
 

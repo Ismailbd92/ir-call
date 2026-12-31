@@ -28,6 +28,62 @@ function nameOf(u) { return u ? (u.display_name || u.username || 'User') : 'User
 function isOnline(u) {
   return u && u.last_seen && (Date.now() - new Date(u.last_seen).getTime() < 120000);
 }
+const AVATAR_COLORS = ['#0b7a6e','#128c7e','#25a244','#6a7ba2','#8e6cc8','#c86a5e','#4a90d9','#b07d2b','#5b8c5a','#946b9e'];
+function avatarHtml(name, online) {
+  const n = String(name || '?').trim() || '?';
+  let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return `<div class="avatar" style="background:${AVATAR_COLORS[h % AVATAR_COLORS.length]}">${esc(n[0])}` +
+    (online !== undefined ? `<span class="presence ${online ? 'on' : ''}"></span>` : '') + '</div>';
+}
+function fmtTime(ts) {
+  if (!ts) return '';
+  const d = new Date(ts), now = new Date();
+  if (d.toDateString() === now.toDateString())
+    return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return 'Yesterday';
+  return d.toLocaleDateString([], { day: '2-digit', month: '2-digit', year: '2-digit' });
+}
+function previewOf(m) {
+  if (!m) return '';
+  if (m.kind === 'image') return '📷 Photo';
+  if (m.kind === 'voice') return '🎤 Voice message';
+  if (m.kind === 'sticker') return m.body || 'Sticker';
+  if (m.kind === 'location') return '📍 Location';
+  return m.body || '';
+}
+
+// ------------------------------------------------------------- navigation
+const VIEWS = ['Chats', 'Updates', 'Contacts', 'Calls', 'Profile'];
+function showTab(name) {
+  $('viewChat').hidden = true;
+  for (const v of VIEWS) $('view' + v).hidden = v !== name;
+  document.querySelectorAll('#tabbar .tab').forEach(t =>
+    t.classList.toggle('active', t.dataset.tab === name));
+  $('fabNew').hidden = name !== 'Chats';
+  $('menuDrop').hidden = true;
+}
+window.showTab = showTab;
+document.querySelectorAll('#tabbar .tab').forEach(t =>
+  t.onclick = () => showTab(t.dataset.tab));
+$('backBtn').onclick = () => showTab('Chats');
+$('fabNew').onclick = () => { showTab('Contacts'); $('searchQ').focus(); };
+$('menuBtn').onclick = e => { e.stopPropagation(); $('menuDrop').hidden = !$('menuDrop').hidden; };
+document.addEventListener('click', e => {
+  if (!$('menuDrop').hidden && !e.target.closest('#menuDrop')) $('menuDrop').hidden = true;
+});
+document.querySelectorAll('#menuDrop button').forEach(b => b.onclick = () => {
+  $('menuDrop').hidden = true;
+  if (b.dataset.menu === 'logout') $('logout').click();
+  else if (b.dataset.menu === 'group') {
+    showTab('Chats');
+    $('groupName').scrollIntoView({ behavior: 'smooth' });
+    $('groupName').focus();
+  } else showTab(b.dataset.menu);
+});
+$('headerCamera').onclick = () => { showTab('Updates'); $('storyText').focus(); };
+$('attachBtn').onclick = () => { $('attachRow').hidden = !$('attachRow').hidden; };
+$('chatSearch').addEventListener('input', () => renderChats());
 
 // ------------------------------------------------------------------- auth
 const PHONE_DOMAIN = 'users.ircall.app';
@@ -228,16 +284,26 @@ async function enter(user) {
   }
   $('login').hidden = true;
   $('main').hidden = false;
-  $('meLabel').textContent = me.username ? '@' + me.username : me.email;
+  $('meLabel').textContent = '';
   $('username').value = me.username || '';
   $('displayName').value = me.display_name || '';
   $('bio').value = me.bio || '';
+  renderMyProfile();
+  showTab('Chats');
   heartbeat();
   setInterval(heartbeat, 30000);
   if (window.initSignaling) window.initSignaling();
   subscribeRealtime();
   await refresh();
   loadStoriesChannels();
+}
+
+function renderMyProfile() {
+  if (!me) return;
+  $('myName').textContent = nameOf(me);
+  $('myAvatar').outerHTML = avatarHtml(nameOf(me)).replace('class="avatar"', 'id="myAvatar" class="avatar big"');
+  $('myPhone').textContent =
+    (phoneOfEmail(me.email) || me.email || '') + (me.username ? '  ·  @' + me.username : '');
 }
 
 async function heartbeat() {
@@ -269,7 +335,7 @@ $('saveProfile').onclick = async () => {
   }
   me.username = username;
   me.display_name = $('displayName').value.trim();
-  $('meLabel').textContent = '@' + username;
+  renderMyProfile();
   $('error').textContent = '';
   refresh();
 };
@@ -301,13 +367,15 @@ $('searchBtn').onclick = async () => {
     }
   }
   $('searchResults').innerHTML = (data || []).map(u => `
-    <div class="item"><span>${esc(nameOf(u))}<br><small>@${esc(u.username || '')}</small></span>
-    <span class="actions">${u.is_friend ? '<span>Friend</span>'
+    <div class="item">${avatarHtml(nameOf(u))}
+    <span class="grow"><span class="name">${esc(nameOf(u))}</span>
+    <span class="preview" style="display:block">@${esc(u.username || '')}</span></span>
+    <span class="actions">${u.is_friend ? '<span class="muted">Friend</span>'
       : u.request_pending ? '<span class="muted">Pending</span>'
-      : `<button class="small" onclick="addFriend('${u.id}')">Add</button>`}
+      : `<button class="small primary" onclick="addFriend('${u.id}')">Add</button>`}
     <button class="small ghost" onclick="blockUser('${u.id}')">Block</button>
     <button class="small ghost" onclick="reportUser('${u.id}')">Report</button></span></div>`
-  ).join('') || '<p class="muted">No one found.</p>';
+  ).join('') || '<p class="empty">No one found.</p>';
 };
 
 window.addFriend = async id => {
@@ -400,32 +468,68 @@ async function refresh() {
       .filter(Boolean);
 
     $('requests').innerHTML = incoming.map(r => `
-      <div class="item"><span>${esc(nameOf(r.from_profile))}</span>
+      <div class="item">${avatarHtml(nameOf(r.from_profile), isOnline(r.from_profile))}
+      <span class="grow"><span class="name">${esc(nameOf(r.from_profile))}</span>
+      <span class="preview" style="display:block">wants to be your friend</span></span>
       <span class="actions">
-       <button class="small" onclick="respond('${r.id}',true)">Accept</button>
+       <button class="small primary" onclick="respond('${r.id}',true)">Accept</button>
        <button class="small ghost" onclick="respond('${r.id}',false)">No</button>
-      </span></div>`).join('') || '<p class="muted">No requests.</p>';
+      </span></div>`).join('') || '<p class="empty">No requests.</p>';
 
-    $('friends').innerHTML = friends.map(u => `
-      <div class="item"><span><span class="dot ${isOnline(u) ? 'on' : ''}"></span>${esc(nameOf(u))}
-       <br><small>${isOnline(u) ? 'Online' : 'Offline'}</small></span>
+    const friendRow = u => `
+      <div class="item">${avatarHtml(nameOf(u), isOnline(u))}
+      <span class="grow"><span class="name">${esc(nameOf(u))}</span>
+      <span class="preview" style="display:block">${isOnline(u) ? 'Online' : 'Offline'}</span></span>
       <span class="actions">
-       <button class="small" onclick="openDirect('${u.id}')">Chat</button>
+       <button class="small primary" onclick="openDirect('${u.id}')">Chat</button>
        <button class="small ghost" onclick="blockUser('${u.id}')">Block</button>
        <button class="small ghost" onclick="reportUser('${u.id}')">Report</button>
-      </span></div>`).join('') || '<p class="muted">No friends yet. Search above.</p>';
+      </span></div>`;
+    $('friends').innerHTML = friends.map(friendRow).join('')
+      || '<p class="empty">No friends yet. Search above to add friends.</p>';
+
+    $('callFriends').innerHTML = friends.map(u => `
+      <div class="item">${avatarHtml(nameOf(u), isOnline(u))}
+      <span class="grow"><span class="name">${esc(nameOf(u))}</span>
+      <span class="preview" style="display:block">${isOnline(u) ? 'Online' : 'Offline'}</span></span>
+      <span class="actions">
+       <button class="iconbtn" style="color:#0b7a6e" aria-label="Voice call" onclick="callFriend('${u.id}',false)">
+        <svg viewBox="0 0 24 24" width="23" height="23" fill="currentColor"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.2.4 2.4.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"/></svg></button>
+       <button class="iconbtn" style="color:#0b7a6e" aria-label="Video call" onclick="callFriend('${u.id}',true)">
+        <svg viewBox="0 0 24 24" width="25" height="25" fill="currentColor"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z"/></svg></button>
+      </span></div>`).join('')
+      || '<p class="empty">No friends yet. Add friends in Contacts, then call them here.</p>';
 
     $('groupMembers').innerHTML = friends.map(u =>
       `<label><input type="checkbox" class="gm" value="${u.id}"> ${esc(nameOf(u))}</label>`).join('');
 
     await loadConversations();
-    $('chats').innerHTML = conversations.map(c => `
-      <div class="item"><span>${esc(chatName(c))}<br>
-       <small>${esc(c.lastMessage ? (c.lastMessage.body || c.lastMessage.kind) : '')}</small></span>
-      <button class="small" onclick="openChat('${c.id}')">Open</button></div>`
-    ).join('') || '<p class="muted">No chats yet.</p>';
+    renderChats();
   } catch (e) { showError(e); }
 }
+
+function renderChats() {
+  const q = ($('chatSearch').value || '').trim().toLowerCase();
+  const sorted = [...conversations].sort((x, y) =>
+    new Date(y.lastMessage?.created_at || 0) - new Date(x.lastMessage?.created_at || 0));
+  const rows = sorted.filter(c => !q || chatName(c).toLowerCase().includes(q));
+  $('chats').innerHTML = rows.map(c => {
+    const other = c.type === 'group' ? null
+      : (c.memberProfiles || []).find(u => u.id !== me.id);
+    return `
+    <div class="item clickable" onclick="openChat('${c.id}')">
+     ${avatarHtml(chatName(c), other ? isOnline(other) : undefined)}
+     <span class="grow"><span class="name">${esc(chatName(c))}</span>
+     <span class="preview" style="display:block">${esc(previewOf(c.lastMessage))}</span></span>
+     <span class="time">${fmtTime(c.lastMessage?.created_at)}</span>
+    </div>`;
+  }).join('') || `<p class="empty">${q ? 'No chats found.' : 'No chats yet. Tap the green button to start chatting.'}</p>`;
+}
+
+window.callFriend = async (userId, video) => {
+  await openDirect(userId);
+  if (window.startCall) window.startCall(video);
+};
 
 window.openDirect = async userId => {
   const { data, error } = await sb.rpc('create_direct_conversation', { other_id: userId });
@@ -448,8 +552,20 @@ $('createGroup').onclick = async () => {
 window.openChat = async id => {
   currentChannel = null;
   currentChat = conversations.find(c => c.id === id) || null;
-  $('chatTitle').textContent = currentChat ? chatName(currentChat) : 'Chat';
+  const title = currentChat ? chatName(currentChat) : 'Chat';
+  $('chatTitle').textContent = title;
+  $('chatAvatar').outerHTML =
+    avatarHtml(title).replace('class="avatar"', 'id="chatAvatar" class="avatar"');
+  if (currentChat && currentChat.type === 'group') {
+    $('chatStatus').textContent =
+      (currentChat.memberProfiles || []).map(u => nameOf(u)).join(', ');
+  } else {
+    const other = currentChat
+      ? (currentChat.memberProfiles || []).find(u => u.id !== me.id) : null;
+    $('chatStatus').textContent = other ? (isOnline(other) ? 'online' : 'offline') : '';
+  }
   $('voiceCallBtn').hidden = $('videoCallBtn').hidden = false;
+  $('viewChat').hidden = false;
   loadMessages();
 };
 
@@ -479,10 +595,12 @@ async function loadMessages() {
       inner = url ? `<audio controls src="${esc(url)}"></audio>` : 'Voice message';
     } else if (m.kind === 'location') {
       inner = `📍 <a href="https://maps.google.com/?q=${encodeURIComponent(m.body || '')}"
-                 target="_blank" rel="noopener" style="color:#93c5fd">Open location</a>`;
+                 target="_blank" rel="noopener" style="color:#0b7a6e">Open location</a>`;
     }
+    const showName = currentChat && currentChat.type === 'group' && m.sender_id !== me.id;
     parts.push(`<div class="msg ${m.sender_id === me.id ? 'mine' : ''}">
-      <small>${esc(names[m.sender_id] || '')}</small>${inner}</div>`);
+      ${showName ? `<small>${esc(names[m.sender_id] || '')}</small>` : ''}${inner}
+      <span class="mtime">${fmtTime(m.created_at)}</span></div>`);
   }
   $('messages').innerHTML = parts.join('');
   $('messages').scrollTop = $('messages').scrollHeight;
@@ -554,7 +672,7 @@ let recorder = null, recChunks = [];
 $('voiceMsgBtn').onclick = async () => {
   if (recorder && recorder.state === 'recording') {
     recorder.stop();
-    $('voiceMsgBtn').textContent = 'Voice';
+    $('voiceMsgBtn').classList.remove('recording');
     return;
   }
   try {
@@ -570,7 +688,7 @@ $('voiceMsgBtn').onclick = async () => {
         .catch(showError);
     };
     recorder.start();
-    $('voiceMsgBtn').textContent = 'Stop';
+    $('voiceMsgBtn').classList.add('recording');
   } catch {
     showError(new Error('Microphone not allowed.'));
   }
@@ -585,8 +703,12 @@ async function loadStoriesChannels() {
       .gt('expires_at', new Date().toISOString())
       .order('created_at', { ascending: false }).limit(50);
     $('stories').innerHTML = (stories || []).map(s => `
-      <div class="item"><span><strong>${esc(nameOf(s.author))}</strong><br>${esc(s.body)}</span></div>`
-    ).join('') || '<p class="muted">No stories yet.</p>';
+      <div class="story" title="${esc(s.body)}">
+       <div class="ring">${avatarHtml(nameOf(s.author))}</div>
+       <span class="sname">${esc(nameOf(s.author))}</span>
+       <span class="stext">${esc(s.body)}</span>
+      </div>`
+    ).join('') || '<p class="empty">No stories yet.</p>';
 
     const [{ data: chs }, { data: mems }] = await Promise.all([
       sb.from('channels').select('id,name,description,owner_id')
@@ -599,12 +721,13 @@ async function loadStoriesChannels() {
       joined: (mems || []).some(m => m.channel_id === c.id && m.user_id === me.id)
     }));
     $('channels').innerHTML = channels.map(c => `
-      <div class="item"><span><strong>${esc(c.name)}</strong> (${c.memberCount})
-       ${c.owner_id === me.id ? '<br><small>Your channel</small>' : ''}</span>
+      <div class="item">${avatarHtml(c.name)}
+      <span class="grow"><span class="name">${esc(c.name)}</span>
+      <span class="preview" style="display:block">${c.memberCount} member${c.memberCount === 1 ? '' : 's'}${c.owner_id === me.id ? ' · Your channel' : ''}</span></span>
       <span class="actions">
-       ${c.joined ? `<button class="small" onclick="openChannel('${c.id}')">Open</button>`
-                  : `<button class="small" onclick="joinChannel('${c.id}')">Join</button>`}
-      </span></div>`).join('') || '<p class="muted">No channels yet.</p>';
+       ${c.joined ? `<button class="small primary" onclick="openChannel('${c.id}')">Open</button>`
+                  : `<button class="small primary" onclick="joinChannel('${c.id}')">Join</button>`}
+      </span></div>`).join('') || '<p class="empty">No channels yet.</p>';
   } catch (e) { showError(e); }
 }
 
@@ -638,7 +761,11 @@ window.openChannel = async id => {
   currentChat = null;
   currentChannel = channels.find(c => c.id === id) || { id, name: 'Channel' };
   $('chatTitle').textContent = currentChannel.name;
+  $('chatStatus').textContent = 'Channel';
+  $('chatAvatar').outerHTML =
+    avatarHtml(currentChannel.name).replace('class="avatar"', 'id="chatAvatar" class="avatar"');
   $('voiceCallBtn').hidden = $('videoCallBtn').hidden = true;
+  $('viewChat').hidden = false;
   loadChannelPosts();
 };
 
@@ -649,8 +776,9 @@ async function loadChannelPosts() {
     .order('created_at', { ascending: true }).limit(200);
   if (error) return showError(error);
   $('messages').innerHTML = (data || []).map(p =>
-    `<div class="msg"><small>${esc(currentChannel.name)}</small>${esc(p.body)}</div>`
-  ).join('') || '<p class="muted">No posts yet.</p>';
+    `<div class="msg"><small>${esc(currentChannel.name)}</small>${esc(p.body)}
+     <span class="mtime">${fmtTime(p.created_at)}</span></div>`
+  ).join('') || '<p class="empty">No posts yet.</p>';
   $('messages').scrollTop = $('messages').scrollHeight;
 }
 

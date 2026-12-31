@@ -112,6 +112,7 @@ function endCall(notify) {
   callParticipants = [];
 }
 
+window.startCall = startCall;
 $('voiceCallBtn').onclick = () => startCall(false);
 $('videoCallBtn').onclick = () => startCall(true);
 $('endCallBtn').onclick = () => endCall(true);
