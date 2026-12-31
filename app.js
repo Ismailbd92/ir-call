@@ -119,6 +119,14 @@ function showTab(name, opts) {
   document.querySelectorAll('#tabbar .tab').forEach(t =>
     t.classList.toggle('active', t.dataset.tab === name));
   setShown($('fabNew'), name === 'Chats', 'flex');
+  const t = $('appTitle');
+  if (t) { t.textContent = name === 'Chats' ? 'IR Call' : name === 'Contacts' ? 'Select contact' : name; t.classList.toggle('wa-title', name !== 'Chats'); }
+  setShown($('headerCamera'), name === 'Chats', 'flex');
+  setShown($('headerSearch'), name !== 'Chats', 'flex');
+  setShown($('appBack'), name === 'Contacts', 'flex');
+  const sub = $('appSub');
+  if (sub) { sub.hidden = name !== 'Contacts';
+    sub.textContent = friends.length + ' contact' + (friends.length === 1 ? '' : 's'); }
   if (window.irOnTab) irOnTab(name);
   setShown($('menuDrop'), false);
   if (entered && !(opts && opts.fromPop)) pushNav({ view: name, chat: false });
@@ -141,7 +149,7 @@ window.goHome = goHome;
 document.querySelectorAll('#tabbar .tab').forEach(t =>
   t.onclick = () => showTab(t.dataset.tab));
 $('backBtn').onclick = () => goHome();
-$('fabNew').onclick = () => { showTab('Contacts'); $('searchQ').focus(); };
+$('fabNew').onclick = () => showTab('Contacts');
 $('menuBtn').onclick = e => { e.stopPropagation(); $('menuDrop').hidden = !$('menuDrop').hidden; };
 document.addEventListener('click', e => {
   if (!$('menuDrop').hidden && !e.target.closest('#menuDrop')) $('menuDrop').hidden = true;
@@ -152,9 +160,7 @@ document.querySelectorAll('#menuDrop button').forEach(b => b.onclick = () => {
   else if (b.dataset.menu === 'Settings') openSettings();
   else if (b.dataset.menu === 'Channels') { $('channelsView').hidden = false; loadStoriesChannels(); }
   else if (b.dataset.menu === 'group') {
-    showTab('Chats');
-    $('groupName').scrollIntoView({ behavior: 'smooth' });
-    $('groupName').focus();
+    openNewGroup();
   } else showTab(b.dataset.menu);
 });
 $('headerCamera').onclick = () => openStoryComposer();
@@ -591,16 +597,13 @@ async function refresh() {
       </span></div>`).join('') || '<p class="empty">No requests.</p>';
 
     const friendRow = u => `
-      <div class="item">${avatarHtml(nameOf(u), isOnline(u))}
+      <div class="item clickable" onclick="openDirect('${u.id}')">
+      ${avatarHtml(nameOf(u), isOnline(u))}
       <span class="grow"><span class="name">${esc(nameOf(u))}</span>
-      <span class="preview" style="display:block">${isOnline(u) ? 'Online' : 'Offline'}</span></span>
-      <span class="actions">
-       <button class="small primary" onclick="openDirect('${u.id}')">Chat</button>
-       <button class="small ghost" onclick="blockUser('${u.id}')">Block</button>
-       <button class="small ghost" onclick="reportUser('${u.id}')">Report</button>
-      </span></div>`;
+      <span class="preview" style="display:block">${esc(u.bio || '@' + (u.username || ''))}</span></span>
+      </div>`;
     $('friends').innerHTML = friends.map(friendRow).join('')
-      || '<p class="empty">No friends yet. Search above to add friends.</p>';
+      || '<p class="empty">No friends yet. Use New contact to find friends.</p>';
 
     $('callFriends').innerHTML = friends.map(u => `
       <div class="item">${avatarHtml(nameOf(u), isOnline(u))}
@@ -614,8 +617,7 @@ async function refresh() {
       </span></div>`).join('')
       || '<p class="empty">No friends yet. Add friends in Contacts, then call them here.</p>';
 
-    $('groupMembers').innerHTML = friends.map(u =>
-      `<label><input type="checkbox" class="gm" value="${u.id}"> ${esc(nameOf(u))}</label>`).join('');
+    renderNgMembers('');
 
     await loadConversations();
     renderChats();
@@ -684,6 +686,23 @@ window.callFriend = async (userId, video) => {
   if (window.startCall) window.startCall(video);
 };
 
+window.openNotes = () => {
+  let el = $('notesView');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'notesView';
+    el.innerHTML = `<header class="overlay-bar wa-bar">
+      <button class="iconbtn dark" type="button" onclick="document.getElementById('notesView').hidden=true" aria-label="Back">←</button>
+      <div class="chat-head-text"><div class="overlay-title">You</div><div class="overlay-sub">Personal notes</div></div></header>
+     <div class="overlay-body pad">
+      <textarea id="notesText" rows="14" style="width:100%;border:0;outline:none;font-size:16px;font-family:inherit" placeholder="Write your personal notes…"></textarea>
+      <p class="note">Saved on this phone only.</p></div>`;
+    document.body.appendChild(el);
+    el.querySelector('#notesText').addEventListener('input', e =>
+      localStorage.setItem('ir_personal_notes', e.target.value));
+  }
+  el.querySelector('#notesText').value = localStorage.getItem('ir_personal_notes') || '';
+  el.hidden = false;
+};
 window.openDirect = async userId => {
   const { data, error } = await sb.rpc('create_direct_conversation', { other_id: userId });
   if (error) return showError(error);
@@ -691,8 +710,55 @@ window.openDirect = async userId => {
   openChat(data);
 };
 
+let ngSelected = new Set();
+function renderNgMembers(q) {
+  const list = friends.filter(u => !q || nameOf(u).toLowerCase().includes(q));
+  $('groupMembers').innerHTML = list.map(u => `
+    <div class="item clickable ng-row ${ngSelected.has(u.id) ? 'sel' : ''}" onclick="toggleNgMember('${u.id}')">
+     <span class="ng-av">${avatarHtml(nameOf(u), isOnline(u))}${ngSelected.has(u.id) ? '<span class="ng-check">✓</span>' : ''}</span>
+     <span class="grow"><span class="name">${esc(nameOf(u))}</span>
+     <span class="preview" style="display:block">${esc(u.bio || '@' + (u.username || ''))}</span></span>
+    </div>`).join('') || '<p class="empty">No friends yet. Add friends first, then make a group.</p>';
+  $('ngSelected').innerHTML = [...ngSelected].map(id => {
+    const u = friends.find(f => f.id === id); if (!u) return '';
+    return `<span class="ng-chip" onclick="toggleNgMember('${id}')">${avatarHtml(nameOf(u))}${esc(nameOf(u))} ✕</span>`;
+  }).join('');
+  $('ngNext').hidden = !ngSelected.size;
+  $('newGroupSub').textContent = ngSelected.size ? ngSelected.size + ' selected' : 'Add members';
+}
+window.toggleNgMember = id => {
+  ngSelected.has(id) ? ngSelected.delete(id) : ngSelected.add(id);
+  renderNgMembers(($('ngSearch').value || '').trim().toLowerCase());
+};
+window.openNewGroup = () => {
+  ngSelected = new Set();
+  $('ngStep1').hidden = false; $('ngStep2').hidden = true;
+  $('newGroupTitle').textContent = 'New group';
+  $('ngSearch').value = ''; $('groupName').value = ''; $('ngError').textContent = '';
+  renderNgMembers('');
+  $('newGroupView').hidden = false;
+};
+$('newGroupBack').onclick = () => {
+  if (!$('ngStep2').hidden) {
+    $('ngStep2').hidden = true; $('ngStep1').hidden = false;
+    $('newGroupTitle').textContent = 'New group'; renderNgMembers('');
+  } else $('newGroupView').hidden = true;
+};
+$('ngSearch').addEventListener('input', () =>
+  renderNgMembers($('ngSearch').value.trim().toLowerCase()));
+$('ngNext').onclick = () => {
+  $('ngStep1').hidden = true; $('ngStep2').hidden = false;
+  $('newGroupTitle').textContent = 'New group';
+  $('newGroupSub').textContent = 'Add subject';
+  $('ngMembersPreview').innerHTML = [...ngSelected].map(id => {
+    const u = friends.find(f => f.id === id);
+    return u ? `<div class="item">${avatarHtml(nameOf(u))}<span class="grow"><span class="name">${esc(nameOf(u))}</span></span></div>` : '';
+  }).join('');
+  $('groupName').focus();
+};
 $('createGroup').onclick = async () => {
-  const memberIds = [...document.querySelectorAll('.gm:checked')].map(x => x.value);
+  const memberIds = [...ngSelected];
+  if (!$('groupName').value.trim()) { $('ngError').textContent = 'Write a group name.'; return; }
   const blockedAdd = memberIds.map(id => friends.find(f => f.id === id))
     .find(f => f && f.settings && f.settings.groupsAdd === 'nobody');
   if (blockedAdd) return showError(new Error(nameOf(blockedAdd) + ' does not allow anyone to add them to groups.'));
@@ -701,6 +767,7 @@ $('createGroup').onclick = async () => {
   });
   if (error) return showError(error);
   $('groupName').value = '';
+  $('newGroupView').hidden = true;
   await refresh();
   openChat(data);
 };
@@ -917,24 +984,22 @@ async function loadStoriesChannels() {
     const mine = storiesData.filter(st => st.user_id === me.id);
     const photo = myPhoto();
     const myStatus = `
-      <div class="story my-status" onclick="openStoryComposer()" title="Add status">
-       <div class="ring ${mine.length ? '' : 'no-ring'}">
-        <div class="avatar">${photo ? `<img src="${esc(photo)}" alt="">` : esc(nameOf(me)[0].toUpperCase())}</div>
-        <span class="story-plus">+</span>
-       </div>
-       <span class="sname">My status</span>
-       <span class="stext">${mine.length ? 'Tap to add more' : 'Tap to add status'}</span>
+      <div class="item clickable add-status" onclick="openStoryComposer()">
+       <span class="add-status-av">${photo ? `<img src="${esc(photo)}" alt="">` : `<span class="person-ic">👤</span>`}<span class="story-plus">+</span></span>
+       <span class="grow"><span class="name">Add status</span>
+       <span class="preview" style="display:block">${mine.length ? 'Tap to add more' : 'Last photo you took?'}</span></span>
       </div>`;
     const others = storiesData.filter(st => st.user_id !== me.id);
-    $('stories').innerHTML = myStatus + others.map(st => {
+    const seenAuthors = new Set(); const uniq = others.filter(st => !seenAuthors.has(st.user_id) && seenAuthors.add(st.user_id));
+    $('stories').innerHTML = myStatus + uniq.map(st => {
       const i = storiesData.indexOf(st);
       return `
-      <div class="story" onclick="openStory(${i})" title="${esc(st.body || 'Status')}">
-       <div class="ring">${avatarHtml(nameOf(st.author))}</div>
-       <span class="sname">${esc(nameOf(st.author))}</span>
-       <span class="stext">${esc(String(st.body || '').replace(/^\[\[[^\]]*\]\]/, '') || (st.media_path ? '📷 Photo/video' : ''))}</span>
+      <div class="item clickable" onclick="openStory(${i})">
+       <span class="status-ring">${avatarHtml(nameOf(st.author))}</span>
+       <span class="grow"><span class="name">${esc(nameOf(st.author))}</span>
+       <span class="preview" style="display:block">${fmtTime(st.created_at)}</span></span>
       </div>`;
-    }).join('') + (others.length ? '' : '<p class="empty story-empty">No friend status yet.</p>');
+    }).join('');
     renderUpdatesGroups();
 
     const [{ data: chs }, { data: mems }] = await Promise.all([

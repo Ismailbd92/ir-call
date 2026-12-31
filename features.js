@@ -129,9 +129,9 @@ function renderCallHistory() {
     return `<div class="item">
       ${IR().avatarHtml ? IR().avatarHtml(e.name) : ''}
       <span class="grow"><span class="name ${e.missed ? 'missed-name' : ''}">${esc(e.name)}${e.count > 1 ? ' (' + e.count + ')' : ''}</span>
-      <span class="preview" style="display:block">${arrow} ${label} · ${fmtWhen(e.at)}</span></span>
+      <span class="preview" style="display:block">${arrow} ${fmtWhen(e.at)}</span></span>
       <span class="actions">
-       <button class="iconbtn call-icon" aria-label="Call back" onclick="irCallBack('${e.peerId || ''}','${e.convId || ''}',${!!e.video})">${e.video ? '🎥' : '📞'}</button>
+       <button class="iconbtn call-icon" aria-label="Call back" onclick="irCallBack('${e.peerId || ''}','${e.convId || ''}',${!!e.video})">${e.video ? '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 10.5l5-3v9l-5-3"/></svg>' : '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.2.4 2.4.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"/></svg>'}</button>
       </span></div>`;
   }).join('') || '<p class="empty">No calls yet. Tap the green button to start a call.</p>';
 }
@@ -639,21 +639,23 @@ async function drawQr(canvas, text) {
 window.openProfileShare = async () => {
   const link = inviteLink();
   const el = randomOverlay(`
-   <div class="random-card center-card">
+   <div class="random-card center-card share-card">
+    <div class="share-head"><button class="iconbtn dark" type="button" onclick="document.getElementById('shareClose').click()" aria-label="Back">←</button><b>Profile sharing</b><span class="grow"></span><span class="dots">⋮</span></div>
     <div class="share-tabs">
       <button class="share-tab active" id="shareTabCode" type="button">Share profile</button>
       <button class="share-tab" id="shareTabScan" type="button">Scan code</button>
     </div>
     <div id="sharePane">
-      ${IR().avatarHtml ? IR().avatarHtml(IR().nameOf(me())) : ''}
-      <h3>${esc(IR().nameOf(me()))}</h3>
-      <p class="muted">@${esc(me().username || '')}</p>
+      <span class="share-avatar">${IR().avatarHtml ? IR().avatarHtml(IR().nameOf(me())) : ''}</span>
+      <div class="share-name">@${esc(me().username || '')}</div>
       <canvas id="profileQr" width="240" height="240"></canvas>
-      <p class="invite-link">${esc(link)}</p>
-      <div class="row">
-        <button id="shareLinkBtn" class="primary small" type="button">Share</button>
-        <a class="ghost small btnlink" href="sms:?&body=${encodeURIComponent('Chat with me on IR Call: ' + link)}">SMS</a>
-        <button id="copyLinkBtn" class="ghost small" type="button">Copy link</button>
+      <p class="invite-link">${esc(link.replace('https://',''))}</p>
+      <p class="share-note">Sharing your QR code lets someone add you as a contact. Sharing your link lets someone start a chat with you.</p>
+      <div class="send-via">Send link via</div>
+      <div class="send-row">
+        <button id="shareLinkBtn" type="button"><span class="send-ic">↗</span>Share</button>
+        <a class="btnlink" href="sms:?&body=${encodeURIComponent('Chat with me on IR Call: ' + link)}"><span class="send-ic">💬</span>SMS</a>
+        <button id="copyLinkBtn" type="button"><span class="send-ic">⧉</span>Copy</button>
       </div>
     </div>
     <div id="scanPane" hidden>
@@ -754,10 +756,11 @@ window.irRenderCommunities = async () => {
   if (!list.length) {
     el.innerHTML = `
      <div class="community-empty">
-       <div class="community-art">👥</div>
-       <h3>Start your community</h3>
-       <p class="muted">Bring your groups together in one place. Members get announcements and can join your groups.</p>
-       <button class="primary" type="button" onclick="irCreateCommunity()">Create community</button>
+       <div class="community-art"><svg viewBox="0 0 160 130" width="170" height="138"><rect x="18" y="18" width="72" height="96" rx="10" fill="#e8f7ee" stroke="#bfe6cf"/><circle cx="42" cy="48" r="9" fill="none" stroke="#075e54" stroke-width="3"/><circle cx="64" cy="48" r="9" fill="none" stroke="#075e54" stroke-width="3"/><path d="M28 78c4-10 24-10 28 0M52 78c4-10 24-10 28 0" fill="none" stroke="#075e54" stroke-width="3" stroke-linecap="round"/><rect x="86" y="8" width="26" height="66" rx="6" transform="rotate(28 99 41)" fill="#25d366"/><rect x="78" y="58" width="66" height="60" rx="10" fill="#00a884"/><path d="M94 76h14M101 69v14M122 92l12 12M134 92l-12 12" stroke="#064e3b" stroke-width="4" stroke-linecap="round"/><circle cx="52" cy="98" r="17" fill="#7ee787"/><path d="M52 82c2-8 10-12 16-11-1 8-7 13-16 11z" fill="#25d366"/></svg></div>
+       <h3>Stay connected with a<br>community</h3>
+       <p class="muted">Communities bring members together in topic-based groups, and make it easy to get admin announcements. Any community you're added to will appear here.</p>
+       <button class="see-example" type="button" onclick="irCreateCommunity()">See example<br>communities <span>›</span></button>
+       <button class="primary wide start-community" type="button" onclick="irCreateCommunity()">Start your community</button>
      </div>
      <h2 class="section">Your groups</h2>
      <div id="communityGroups"></div>`;

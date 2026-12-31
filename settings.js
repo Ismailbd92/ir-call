@@ -199,35 +199,35 @@ document.getElementById('settingsBack').onclick = () => {
 };
 function renderHome() {
   stack = [];
-  title('Settings');
+  title(nameOf(me));
   const photo = (typeof myPhoto === 'function') ? myPhoto() : '';
   const rows = [
-    ['subscriptions', '⭐', 'Subscriptions', 'IR Call is free — premium coming soon'],
-    ['linkedDevices', '💻', 'Linked devices', 'This device and web sessions'],
-    ['account', '🔑', 'Account', 'Security, email, two-step, delete'],
-    ['lists', '🗂️', 'Lists', 'Custom chat lists'],
+    ['subscriptions', '💎', 'Subscriptions', 'Explore premium benefits'],
+    ['linkedDevices', '💻', 'Linked devices', 'Use IR Call on other devices'],
+    ['account', '🔑', 'Account', 'Security notifications, change number'],
+    ['privacy', '🔒', 'Privacy', 'Blocked accounts, disappearing messages'],
+    ['lists', '🗂️', 'Lists', 'Manage people and groups'],
+    ['chats', '💬', 'Chats', 'Chat history, backup'],
     ['appearance', '🎨', 'Appearance', 'Chat theme, app icon, app theme'],
-    ['broadcasts', '📣', 'Broadcasts', 'Message many friends at once'],
-    ['events', '📅', 'Events', 'Create and share events'],
-    ['parental', '👨‍👩‍👧', 'Parental controls', 'Family safety settings'],
-    ['appLanguage', '🌐', 'App language', 'English, Bengali, Italian'],
-    ['appUpdates', '⬆️', 'App updates', 'Check for the newest IR Call'],
-    ['privacy', '🔒', 'Privacy', 'Last seen, photo, blocked, lock'],
-    ['chats', '💬', 'Chats', 'Theme, wallpaper, backup, history'],
-    ['notifications', '🔔', 'Notifications', 'Message, group and call alerts'],
-    ['storage', '🗄️', 'Storage and data', 'Manage storage, auto-download, quality'],
-    ['accessibility', '♿', 'Accessibility', 'Font size, animation, contrast'],
-    ['invite', '✉️', 'Invite a friend', 'Share IR Call'],
-    ['accountsCenter', '👥', 'Accounts Center', 'Phone, email and Google logins'],
-    ['business', '🏪', 'Business', 'Profile, catalog and tools'],
-    ['help', '❓', 'Help', 'Help Center, contact, terms']
+    ['broadcasts', '📣', 'Broadcasts', 'Manage lists and send broadcasts'],
+    ['events', '📅', 'Events', 'View and manage events'],
+    ['notifications', '🔔', 'Notifications', 'Message, group & call tones'],
+    ['storage', '🗄️', 'Storage and data', 'Network usage, auto-download'],
+    ['parental', '👨‍👩‍👧', 'Parental controls', 'Settings for your family'],
+    ['accessibility', '♿', 'Accessibility', 'Increase contrast, animation'],
+    ['appLanguage', '🌐', 'App language', 'English (device\'s language)'],
+    ['help', '❓', 'Help and feedback', 'Help Center, contact us, privacy policy'],
+    ['invite', '👥', 'Invite a friend', ''],
+    ['appUpdates', '⬆️', 'App updates', ''],
+    ['accountsCenter', '♾️', 'Accounts Center', 'Control your phone, email and Google logins'],
+    ['business', '🏪', 'Business', 'Profile, catalog and tools']
   ];
   body().innerHTML = `
    <button class="settings-profile-head" type="button" onclick="openSettingsSection('profile')">
-    <span class="avatar big-avatar" style="background:#0b7a6e">${photo ? `<img src="${esc(photo)}" alt="">` : esc(nameOf(me)[0].toUpperCase())}</span>
-    <span class="grow" style="flex:1"><b style="font-size:19px">${esc(nameOf(me))}</b>
-    <small style="display:block;color:#6b7280">${esc(me.bio || 'Tap to edit profile')}</small><span class="status-bubble">💭 ${esc(me.bio || 'Add status')}</span></span>
-    <span class="chev">›</span></button>
+    <span class="status-bubble">${esc(me.bio || "Right now I'm…")}</span>
+    <span class="avatar big-avatar" style="background:#d7e3e0;color:#8fa8a3">${photo ? `<img src="${esc(photo)}" alt="">` : '👤'}</span>
+    <span class="settings-name">${esc(nameOf(me))} <span class="chev">⌄</span></span>
+   </button>
    <div class="settings-list">
     ${rows.map(r => row(r[1], r[2], r[3], `openSettingsSection('${r[0]}')`)).join('')}
     <button class="settings-row danger-row" type="button" onclick="document.getElementById('logout').click()">

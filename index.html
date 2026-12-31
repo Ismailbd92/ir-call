@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>IR Call — Chat</title>
 <style>[hidden]{display:none!important}</style>
-<link rel="stylesheet" href="styles.css?v=18">
+<link rel="stylesheet" href="styles.css?v=19">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b7a6e">
 <meta name="mobile-web-app-capable" content="yes">
@@ -76,12 +76,14 @@
  <!-- ===================== MAIN APP ===================== -->
  <section id="main" hidden>
   <header id="appbar">
-   <strong class="appname">IR Call</strong>
-   <span id="meLabel" class="melabel"></span>
+   <button id="appBack" class="iconbtn dark" aria-label="Back" type="button" hidden onclick="showTab('Chats')"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+   <span class="app-title-wrap"><strong class="appname" id="appTitle">IR Call</strong><span id="appSub" class="app-sub" hidden></span></span>
+   <span id="meLabel" class="melabel" hidden></span><span class="grow"></span>
+   <button id="headerSearch" class="iconbtn dark" aria-label="Search" type="button" hidden onclick="showTab('Chats');document.getElementById('chatSearch').focus()"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
    <button id="headerCamera" class="iconbtn dark" aria-label="Camera" type="button">
     <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>
    </button>
-   <button id="headerAvatar" class="avatar header-avatar" aria-label="Settings" type="button">?</button>
+   <button id="headerAvatar" hidden class="avatar header-avatar" aria-label="Settings" type="button">?</button>
    <button id="menuBtn" class="iconbtn dark" aria-label="Menu" type="button">
     <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
    </button>
@@ -107,18 +109,11 @@
    </div>
    <div id="listChips" class="chip-row"></div>
    <div id="chats" class="list"></div>
-   <h2 class="section">New group</h2>
-   <div class="pad">
-    <label>Group name<input id="groupName" placeholder="Group name"></label>
-    <div id="groupMembers"></div>
-    <button id="createGroup" class="primary">Create group</button>
-   </div>
   </div>
 
   <!-- Updates tab: Status + Groups (Channels live in the menu). -->
   <div id="viewUpdates" class="view" hidden>
-   <div class="page-title">Updates</div>
-   <h2 class="section">Status</h2>
+   <h2 class="section wa-head">Status <span class="lock-ic" title="Status privacy">🔒</span></h2>
    <div id="storiesRow">
     <div id="stories" class="stories"></div>
    </div>
@@ -128,30 +123,38 @@
     <button id="updatesNewGroup" class="primary wide" type="button">＋ New group</button>
    </div>
    <div class="updates-fabs">
-    <button id="statusPencil" class="fab-small" type="button" aria-label="Text status" onclick="openStoryComposer('text')">✏️</button>
-    <button id="statusCamera" class="fab-green" type="button" aria-label="Camera status" onclick="openStoryComposer('camera')">📷</button>
+    <button id="statusPencil" class="fab-small" type="button" aria-label="Text status" onclick="openStoryComposer('text')"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M3 17.2V21h3.8L17.9 9.9l-3.8-3.8L3 17.2zM20.7 7a2.4 2.4 0 0 0-3.4-3.4L15 5.9l3.8 3.8 1.9-2.7z"/></svg></button>
+    <button id="statusCamera" class="fab-green" type="button" aria-label="Camera status" onclick="openStoryComposer('camera')"><svg viewBox="0 0 24 24" width="26" height="26" fill="#fff"><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zm8 2a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/><path d="M18.5 3v3M17 4.5h3" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg></button>
    </div>
   </div>
 
   <!-- Communities tab -->
   <div id="viewCommunities" class="view" hidden>
-   <div class="page-title">Communities</div>
+   
    <div id="communitiesList"></div>
   </div>
 
   <!-- Calls tab -->
   <div id="viewCalls" class="view" hidden>
-   <div class="page-title">Calls</div>
-   <h2 class="section">Recent</h2>
+   <h2 class="section wa-head">Recent</h2>
    <div id="callHistory" class="list"></div>
    <h2 class="section">Call a friend</h2>
    <div id="callFriends" class="list"></div>
    <button id="fabCall" class="fab-green fab-fixed" type="button" aria-label="New call"
-     onclick="document.getElementById('callFriends').scrollIntoView({behavior:'smooth'})">📞</button>
+     onclick="document.getElementById('callFriends').scrollIntoView({behavior:'smooth'})"><svg viewBox="0 0 24 24" width="26" height="26" fill="#fff"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.2.4 2.4.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"/><path d="M18 3v4M16 5h4" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg></button>
   </div>
 
   <!-- Contacts tab -->
   <div id="viewContacts" class="view" hidden>
+   <div class="newchat-rows">
+    <button class="item clickable nc-row" type="button" onclick="openNewGroup()"><span class="nc-ic">👥</span><span class="grow"><span class="name">New group</span></span></button>
+    <button class="item clickable nc-row" type="button" onclick="document.getElementById('searchQ').focus()"><span class="nc-ic">👤</span><span class="grow"><span class="name">New contact</span></span><span class="nc-qr" onclick="event.stopPropagation();openProfileShare()" title="QR code">▦</span></button>
+    <button class="item clickable nc-row" type="button" onclick="showTab('Communities');irCreateCommunity()"><span class="nc-ic">🏘️</span><span class="grow"><span class="name">New community</span></span></button>
+    <button class="item clickable nc-row" type="button" onclick="document.getElementById('settingsView').hidden=false;openSettingsSection('events')"><span class="nc-ic">📅</span><span class="grow"><span class="name">New event</span></span></button>
+   </div>
+   <h2 class="section contacts-head">Contacts on IR Call</h2>
+   <div class="item clickable" onclick="openNotes()"><span class="nc-ic you-ic">🗒️</span><span class="grow"><span class="name">You</span><span class="preview" style="display:block">Message yourself for personal notes</span></span></div>
+   <div id="friends" class="list"></div>
    <h2 class="section">Find friends</h2>
    <div class="pad row">
     <input id="searchQ" placeholder="Username, phone or email">
@@ -164,8 +167,6 @@
    </div>
    <h2 class="section">Friend requests</h2>
    <div id="requests" class="list"></div>
-   <h2 class="section">Friends</h2>
-   <div id="friends" class="list"></div>
   </div>
 
   <!-- Profile / Me tab -->
@@ -235,9 +236,7 @@
 
   <p id="error" class="error pad"></p>
 
-  <button id="fabNew" aria-label="New chat" type="button">
-   <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-9 9H7V9h4v2zm6 0h-4V9h4v2zM12 6h4v2h-4V6z" opacity=".95"/><path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4 8.5-8.5z" fill="#fff"/></svg>
-  </button>
+  <button id="fabNew" aria-label="New chat" type="button"><svg viewBox="0 0 24 24" width="27" height="27" fill="#fff"><path d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-9 12H7v-2h4v2zm6 0h-4v-2h4v2zm0-4H7V8h10v2z" opacity=".0"/><path d="M4 3h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H8l-5 4V4a1 1 0 0 1 1-1z"/><path d="M12 7v6M9 10h6" stroke="#25d366" stroke-width="2.2" stroke-linecap="round"/></svg></button>
   <nav id="tabbar">
    <button class="tab active" data-tab="Chats" type="button">
     <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z"/></svg>
@@ -258,6 +257,29 @@
   </nav>
  </section>
 </main>
+
+<!-- New group (WhatsApp-style: select members, then name) -->
+<div id="newGroupView" hidden>
+ <header class="overlay-bar wa-bar">
+  <button id="newGroupBack" class="iconbtn dark" aria-label="Back" type="button"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <div class="chat-head-text"><div class="overlay-title" id="newGroupTitle">New group</div><div class="overlay-sub" id="newGroupSub">Add members</div></div>
+ </header>
+ <div class="overlay-body">
+  <div id="ngStep1">
+   <div class="searchbar"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="ngSearch" placeholder="Search name or number"></div>
+   <div id="ngSelected" class="ng-selected"></div>
+   <div id="groupMembers" class="list"></div>
+   <button id="ngNext" class="fab-green fab-fixed" type="button" aria-label="Next" hidden>→</button>
+  </div>
+  <div id="ngStep2" hidden>
+   <div class="ng-name-row"><span class="nc-ic big">📷</span><input id="groupName" placeholder="Group name"></div>
+   <p class="note pad">Group name and members can be changed later in group info.</p>
+   <div id="ngMembersPreview" class="list"></div>
+   <button id="createGroup" class="fab-green fab-fixed" type="button" aria-label="Create group">✓</button>
+  </div>
+  <p id="ngError" class="error pad"></p>
+ </div>
+</div>
 
 <!-- Channels (from three-dot menu only) -->
 <div id="channelsView" hidden>
@@ -337,7 +359,10 @@
   <button id="settingsBack" class="iconbtn" aria-label="Back" type="button">
    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
   </button>
-  <div class="chat-head-text"><div id="settingsTitle">Settings</div></div>
+  <div class="chat-head-text"><div id="settingsTitle">Settings</div><div id="settingsSub" class="settings-sub"></div></div>
+  <button class="iconbtn dark" type="button" aria-label="Search settings" onclick="openSettings()"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
+  <button class="iconbtn dark" type="button" aria-label="QR code" onclick="openProfileShare()"><svg viewBox="0 0 24 24" width="23" height="23" fill="currentColor"><path d="M3 3h8v8H3zM5 5v4h4V5zM13 3h8v8h-8zM15 5v4h4V5zM3 13h8v8H3zM5 15v4h4v-4zM13 13h3v3h-3zM18 13h3v3h-3zM13 18h3v3h-3zM18 18h3v3h-3z"/></svg></button>
+  <button class="iconbtn dark" type="button" aria-label="Edit profile" onclick="openSettingsSection('profile')"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M3 17.2V21h3.8L17.9 9.9l-3.8-3.8L3 17.2zM20.7 7a2.4 2.4 0 0 0-3.4-3.4L15 5.9l3.8 3.8 1.9-2.7z"/></svg></button>
  </header>
  <div id="settingsBody"></div>
 </div>
@@ -419,12 +444,12 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="config.js?v=18"></script>
-<script src="app.js?v=18"></script>
-<script src="calls.js?v=18"></script>
-<script src="settings.js?v=18"></script>
-<script src="features.js?v=18"></script>
-<script src="tools.js?v=18"></script>
+<script src="config.js?v=19"></script>
+<script src="app.js?v=19"></script>
+<script src="calls.js?v=19"></script>
+<script src="settings.js?v=19"></script>
+<script src="features.js?v=19"></script>
+<script src="tools.js?v=19"></script>
 <script>
 if('serviceWorker' in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!swReloaded){swReloaded=true;location.reload();}});window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{});});}
 </script>
