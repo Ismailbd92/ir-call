@@ -1025,3 +1025,40 @@ body.dark .wa-field input{background:#202c33;color:#e9edef;border-color:#374045}
 .notif-dot{width:13px;height:13px;flex:none;border-radius:50%;
  border:1px solid rgba(0,0,0,.18);display:inline-block}
 body.dark #notifPopup{background:#202c33;color:#e9edef}
+
+/* v45 video call layout: name top centre, add-person top right,
+   small local PiP top right below it, controls pill at the BOTTOM
+   (More / Earpiece / Video / Mute / End, labels below buttons).
+   Fixes: panel margin shorthand killed margin-top:auto (pill sat at
+   top over PiP); .tile.me inset:auto killed right/top (PiP huge at
+   top-left). */
+#callArea{flex-direction:column}
+#callTopBar{position:relative;z-index:8;display:grid;
+ grid-template-columns:44px 1fr 44px;align-items:start;
+ padding:calc(12px + env(safe-area-inset-top,0px)) 12px 0}
+#callMinBtn{justify-self:start}
+#callAddTopBtn{justify-self:end}
+.call-top-text{text-align:center;min-width:0;padding-top:2px}
+#callName{font-size:20px;font-weight:600;text-shadow:0 1px 8px rgba(0,0,0,.7)}
+#callStatus,#callTimer{text-shadow:0 1px 8px rgba(0,0,0,.7)}
+#videoGrid .tile.me{position:absolute!important;left:auto!important;
+ right:12px!important;top:calc(74px + env(safe-area-inset-top,0px))!important;
+ width:96px!important;height:136px!important;border-radius:14px;z-index:6}
+#videoGrid .tile.me span{display:none}
+#videoGrid .tile:not(.me) span{bottom:132px}
+#videoGrid.multi .tile:not(.me) span{bottom:132px}
+#callPanel{position:relative;z-index:8;margin-top:auto!important;
+ margin-left:12px;margin-right:12px;
+ margin-bottom:calc(14px + env(safe-area-inset-bottom,0px))}
+#callPanel .ctl{display:flex;flex-direction:column;align-items:center;gap:5px}
+#callPanel .ctl .ctlbtn{order:1}
+#callPanel .ctl>span{order:2;font-size:12.5px;line-height:1.1}
+#callArea.video-mode #callPanel{grid-template-columns:repeat(5,1fr);
+ border-radius:30px;padding:12px 6px 10px}
+#callArea.video-mode .ctl-more{order:1}
+#callArea.video-mode .ctl:has(#speakerBtn){order:2}
+#callArea.video-mode .ctl:has(#camBtn){order:3}
+#callArea.video-mode .ctl:has(#muteBtn){order:4}
+#callArea.video-mode .ctl:has(#endCallBtn){order:5}
+#callMoreSheet{bottom:calc(122px + env(safe-area-inset-bottom,0px))}
+#callArea.minimized #callPanel{display:none!important}

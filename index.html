@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>IR Call — Chat</title>
 <style>[hidden]{display:none!important}</style>
-<link rel="stylesheet" href="styles.css?v=44">
+<link rel="stylesheet" href="styles.css?v=45">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#ffffff">
 <meta name="mobile-web-app-capable" content="yes">
@@ -509,7 +509,7 @@
   <div class="ctl"><button id="outputBtn" class="ctlbtn" type="button" aria-label="Audio output"><span class="ir-ic" data-ic="headphone"></span></button><span>Output</span></div>
   <div class="ctl"><button id="callLinkBtn" class="ctlbtn" type="button" aria-label="Call link"><span class="ir-ic" data-ic="link"></span></button><span>Link</span></div>
   <div class="ctl ctl-more"><button id="moreCallBtn" class="ctlbtn" type="button" aria-label="More"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></button><span>More</span></div>
-  <div class="ctl"><button id="endCallBtn" class="ctlbtn end" type="button" aria-label="End call"><svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M12 9c-1.6 0-3.2.3-4.7.8L5 7.5A16.9 16.9 0 0 1 12 6c2.5 0 4.9.5 7 1.5l-2.3 2.3C15.2 9.3 13.6 9 12 9zM4.3 8.2 2 10.5A20.9 20.9 0 0 0 12 22a20.9 20.9 0 0 0 10-11.5l-2.3-2.3a17 17 0 0 1-15.4 0z" transform="rotate(135 12 12)"/></svg></button><span>End</span></div>
+  <div class="ctl"><button id="endCallBtn" class="ctlbtn end" type="button" aria-label="End call"><svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.2.4 2.4.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z" transform="rotate(135 12 12)"/></svg></button><span>End</span></div>
  </div>
  <div id="callMoreSheet" hidden>
   <div id="callReactions"><button type="button">❤️</button><button type="button">😂</button><button type="button">😮</button><button type="button">😢</button><button type="button">🙏</button><button type="button">👍</button></div>
@@ -537,15 +537,15 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="icons.js?v=44"></script>
-<script src="config.js?v=44"></script>
-<script src="app.js?v=44"></script>
-<script src="calls.js?v=44"></script>
-<script src="settings.js?v=44"></script>
-<script src="features.js?v=44"></script>
-<script src="tools.js?v=44"></script>
+<script src="icons.js?v=45"></script>
+<script src="config.js?v=45"></script>
+<script src="app.js?v=45"></script>
+<script src="calls.js?v=45"></script>
+<script src="settings.js?v=45"></script>
+<script src="features.js?v=45"></script>
+<script src="tools.js?v=45"></script>
 <script>
-if('serviceWorker' in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!swReloaded){swReloaded=true;location.reload();}});window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js?v=44').then(r=>{r.update();if(r.waiting)r.waiting.postMessage({type:'SKIP_WAITING'});r.addEventListener('updatefound',()=>{const w=r.installing;if(w)w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)w.postMessage({type:'SKIP_WAITING'});});});}).catch(()=>{});});}
+if('serviceWorker' in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!swReloaded){swReloaded=true;location.reload();}});window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js?v=45').then(r=>{r.update();if(r.waiting)r.waiting.postMessage({type:'SKIP_WAITING'});r.addEventListener('updatefound',()=>{const w=r.installing;if(w)w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)w.postMessage({type:'SKIP_WAITING'});});});}).catch(()=>{});});}
 </script>
 </body>
 </html>
