@@ -103,38 +103,62 @@ function stopTimer() {
   $('callTimer').textContent = '00:00';
 }
 
-// Ringtone: two soft beeps, no audio file needed.
-function startRing() {
+// Ring sounds: generated WebAudio tones, no audio files.
+// Incoming: two soft beeps. Outgoing: ringback (440+480 Hz, 2s on / 4s off).
+let ringKind = null;
+function primeAudio() {
+  // Browsers only allow sound after a tap; create/resume on user gesture.
+  try {
+    if (!ringCtx) ringCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ringCtx.state === 'suspended') ringCtx.resume();
+  } catch {}
+  return ringCtx;
+}
+document.addEventListener('pointerdown', primeAudio, { once: true });
+
+function tone(freqs, dur, vol) {
+  if (!ringCtx) return;
+  const t0 = ringCtx.currentTime;
+  freqs.forEach(f => {
+    const o = ringCtx.createOscillator(), g = ringCtx.createGain();
+    o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + 0.03);
+    g.gain.setValueAtTime(vol, t0 + Math.max(0.03, dur - 0.05));
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g).connect(ringCtx.destination);
+    o.start(t0);
+    o.stop(t0 + dur + 0.05);
+  });
+}
+
+function startRing(kind) {
   stopRing();
   if (localStorage.getItem('ir_pref_ringtone') === 'off') return;
-  try {
-    ringCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const beep = () => {
-      if (!ringCtx) return;
-      [0, 0.35].forEach(off => {
-        const o = ringCtx.createOscillator(), g = ringCtx.createGain();
-        o.frequency.value = 880;
-        g.gain.setValueAtTime(0.0001, ringCtx.currentTime + off);
-        g.gain.exponentialRampToValueAtTime(0.12, ringCtx.currentTime + off + 0.03);
-        g.gain.exponentialRampToValueAtTime(0.0001, ringCtx.currentTime + off + 0.28);
-        o.connect(g).connect(ringCtx.destination);
-        o.start(ringCtx.currentTime + off);
-        o.stop(ringCtx.currentTime + off + 0.3);
-      });
-    };
+  ringKind = kind || 'incoming';
+  primeAudio();
+  if (!ringCtx) return;
+  if (ringKind === 'outgoing') {
+    const ring = () => tone([440, 480], 2, 0.05);
+    ring();
+    ringInt = setInterval(ring, 6000);
+  } else {
+    const beep = () => { tone([880], 0.28, 0.1); setTimeout(() => tone([880], 0.28, 0.1), 350); };
     beep();
     ringInt = setInterval(beep, 1800);
-  } catch {}
-  if (navigator.vibrate) navigator.vibrate([400, 200, 400, 200, 400]);
+    if (navigator.vibrate) navigator.vibrate([400, 200, 400, 200, 400, 200, 400]);
+  }
 }
 
 function stopRing() {
   clearInterval(ringInt);
   ringInt = null;
+  ringKind = null;
   clearTimeout(ringTimeout);
   ringTimeout = null;
-  if (ringCtx) { ringCtx.close().catch(() => {}); ringCtx = null; }
   if (navigator.vibrate) navigator.vibrate(0);
+  // Keep ringCtx alive (unlocked) for the next call; closing it would
+  // require a new user gesture before any sound can play again.
 }
 
 async function getMedia(video) {
@@ -164,6 +188,7 @@ function makePeer(userId, label) {
   pc.ontrack = e => videoTile(userId, label || callNames[userId] || 'Friend', e.streams[0], false);
   pc.onconnectionstatechange = () => {
     if (pc.connectionState === 'connected') {
+      stopRing();
       $('callStatus').textContent = callVideo ? 'Video call' : 'Voice call';
       startTimer();
     } else if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed') {
@@ -199,6 +224,7 @@ async function startCall(video) {
         names: callNames
       });
     }
+    startRing('outgoing');
   } catch (e) {
     inCall = false;
     hideCallScreen();
@@ -216,6 +242,7 @@ async function addParticipant(user) {
   callNames[user.id] = nameOf(user);
   $('addPicker').hidden = true;
   $('callStatus').textContent = 'Adding ' + nameOf(user) + '…';
+  if (!Object.keys(peers).length) startRing('outgoing');
   const payload = {
     video: callVideo,
     chatName: $('callName').textContent,
@@ -280,8 +307,8 @@ function endCall(notify) {
 }
 
 window.startCall = startCall;
-$('voiceCallBtn').onclick = () => startCall(false);
-$('videoCallBtn').onclick = () => startCall(true);
+$('voiceCallBtn').onclick = () => { primeAudio(); startCall(false); };
+$('videoCallBtn').onclick = () => { primeAudio(); startCall(true); };
 $('endCallBtn').onclick = () => endCall(true);
 $('muteBtn').onclick = () => {
   if (!localStream) return;
@@ -376,7 +403,7 @@ async function handleSignal(s) {
     $('incomingSub').textContent =
       'IR Call ' + (s.payload.video ? 'video' : 'voice') + ' call';
     $('incoming').hidden = false;
-    startRing();
+    startRing('incoming');
     ringTimeout = setTimeout(() => {
       if (pendingInvite === s) $('rejectCall').click();
     }, 45000);
@@ -386,6 +413,7 @@ async function handleSignal(s) {
     callNames = Object.assign({}, callNames, s.payload.names || {});
   } else if (s.type === 'call-accept') {
     if (!inCall) return;
+    stopRing();
     if (!callParticipants.includes(s.from)) callParticipants.push(s.from);
     callNames[s.from] = label;
     $('callStatus').textContent = 'Connecting…';
@@ -411,6 +439,7 @@ async function handleSignal(s) {
       try { await pc.addIceCandidate(new RTCIceCandidate(s.payload)); } catch {}
     }
   } else if (s.type === 'call-reject') {
+    stopRing();
     $('callStatus').textContent = label + ' declined the call.';
     if (!Object.keys(peers).length) setTimeout(() => { if (inCall) endCall(false); }, 1600);
   } else if (s.type === 'call-end') {
