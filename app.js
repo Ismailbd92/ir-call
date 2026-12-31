@@ -1050,7 +1050,7 @@ function paintStoryComposer() {
   document.querySelectorAll('.story-font-btn').forEach(d =>
     d.classList.toggle('sel', d.dataset.font === storyFont));
   const pv = $('storyPrivacyBtn');
-  if (pv) pv.textContent = '<span class="ir-ic" data-ic="group"></span> ' + ({friends:'My friends',everyone:'Everyone',nobody:'Only me'}[storyPrivacy] || 'My friends');
+  if (pv) pv.innerHTML = '<span class="ir-ic" data-ic="group"></span> ' + ({friends:'My friends',everyone:'Everyone',nobody:'Only me'}[storyPrivacy] || 'My friends');
 }
 window.openStoryComposer = (mode) => {
   $('storyComposer').hidden = false;

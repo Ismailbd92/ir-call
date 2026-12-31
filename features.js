@@ -92,7 +92,17 @@ function callHistory() {
 }
 window.irLogCall = entry => {
   const h = callHistory();
-  h.unshift({ ...entry, at: Date.now(), missed: false });
+  const now = Date.now();
+  // Dedupe: invite + accept/decline of the same call update one row.
+  const existing = h.find(e => e.peerId && e.peerId === entry.peerId &&
+    e.dir === entry.dir && now - e.at < 180000);
+  if (existing) {
+    existing.missed = !!entry.missed;
+    existing.at = now;
+    if (entry.name) existing.name = entry.name;
+  } else {
+    h.unshift({ ...entry, at: now, missed: !!entry.missed });
+  }
   localStorage.setItem(HIST_KEY, JSON.stringify(h.slice(0, 100)));
   renderCallHistory();
 };

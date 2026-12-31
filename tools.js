@@ -56,7 +56,7 @@ function buildAttach() {
    <input type="file" id="toolsFile" hidden>`;
   row.querySelectorAll('[data-t]').forEach(b => b.onclick = () => attachAction(b.dataset.t));
   $('hdToggle').onclick = e => { hdNext = !hdNext; e.target.textContent = 'HD quality: ' + (hdNext ? 'On' : 'Off'); e.target.classList.toggle('sel', hdNext); };
-  $('voToggle').onclick = e => { viewOnceNext = !viewOnceNext; e.target.textContent = '<span class="ir-ic" data-ic="eye"></span> View once: ' + (viewOnceNext ? 'On' : 'Off'); e.target.classList.toggle('sel', viewOnceNext); };
+  $('voToggle').onclick = e => { viewOnceNext = !viewOnceNext; e.target.innerHTML = '<span class="ir-ic" data-ic="eye"></span> View once: ' + (viewOnceNext ? 'On' : 'Off'); e.target.classList.toggle('sel', viewOnceNext); };
 }
 function pickFile(accept, cb) {
   const inp = $('toolsFile'); inp.accept = accept; inp.value = '';
@@ -306,7 +306,7 @@ function liveLocation() {
     setTimeout(stopLiveLoc, 15 * 60000);
     const bar = document.createElement('button');
     bar.id = 'liveLocBar'; bar.type = 'button';
-    bar.textContent = '<span class="ir-ic" data-ic="satellite"></span> Sharing live location — tap to stop';
+    bar.innerHTML = '<span class="ir-ic" data-ic="satellite"></span> Sharing live location — tap to stop';
     bar.onclick = stopLiveLoc;
     document.body.appendChild(bar);
   };
@@ -406,7 +406,7 @@ function enhanceMessages(msgs) {
         if (media) media.style.display = 'none';
         const btn = document.createElement('button');
         btn.type = 'button'; btn.className = 'primary small';
-        btn.textContent = '<span class="ir-ic" data-ic="eye"></span> View once — tap to open';
+        btn.innerHTML = '<span class="ir-ic" data-ic="eye"></span> View once — tap to open';
         btn.onclick = () => {
           localStorage.setItem(seenKey, '1');
           btn.remove();
@@ -736,11 +736,11 @@ function init() {
   const menu = $('menuDrop');
   if (menu && !$('starredMenuBtn')) {
     const b = document.createElement('button');
-    b.type = 'button'; b.id = 'starredMenuBtn'; b.textContent = '<span class="ir-ic" data-ic="star"></span> Starred messages';
+    b.type = 'button'; b.id = 'starredMenuBtn'; b.innerHTML = '<span class="ir-ic" data-ic="star"></span> Starred messages';
     b.onclick = () => { menu.hidden = true; window.irStarredList(); };
     menu.appendChild(b);
     const cl = document.createElement('button');
-    cl.type = 'button'; cl.textContent = '<span class="ir-ic" data-ic="link"></span> Create call link';
+    cl.type = 'button'; cl.innerHTML = '<span class="ir-ic" data-ic="link"></span> Create call link';
     cl.onclick = () => { menu.hidden = true; window.irCreateCallLink && irCreateCallLink(); };
     menu.appendChild(cl);
   }

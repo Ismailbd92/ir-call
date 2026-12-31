@@ -233,7 +233,7 @@ function soundBanner(show) {
   if (el || localStorage.getItem('ir_sound_banner_done')) return;
   el = document.createElement('button');
   el.id = 'soundBanner'; el.type = 'button';
-  el.textContent = '<span class="ir-ic" data-ic="bell"></span> Tap to enable call sound';
+  el.innerHTML = '<span class="ir-ic" data-ic="bell"></span> Tap to enable call sound';
   el.style.cssText = 'position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));' +
     'z-index:90;background:#0b7a6e;color:#fff;border:0;border-radius:14px;padding:14px;' +
     'font-size:16px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.3)';
@@ -608,6 +608,7 @@ $('addBtn').onclick = openAddPicker;
 $('addClose').onclick = () => { $('addPicker').hidden = true; };
 
 $('acceptCall').onclick = async () => {
+  if (pendingInvite && window.irLogCall) irLogCall({dir:'incoming',video:!!pendingInvite.payload.video,name:pendingInvite.fromName||'Friend',peerId:pendingInvite.from,convId:pendingInvite.conversationId,missed:false});
   stopRing();
   $('incoming').hidden = true;
   if (!pendingInvite) return;
@@ -645,7 +646,7 @@ $('acceptCall').onclick = async () => {
   }
 };
 
-$('rejectCall').onclick = async () => { stopIncomingPreview();
+$('rejectCall').onclick = async () => { stopIncomingPreview(); if (pendingInvite && window.irLogCall) irLogCall({dir:'incoming',video:!!pendingInvite.payload.video,name:pendingInvite.fromName||'Friend',peerId:pendingInvite.from,convId:pendingInvite.conversationId,missed:true});
   if (window.irCallMissed) irCallMissed();
   stopRing();
   $('incoming').hidden = true;
@@ -852,7 +853,7 @@ $('screenBtn').onclick = async () => {
     track.onended = () => $('screenBtn').click();
     replaceVideoTrack(track);
     $('screenBtn').classList.add('active');
-    $('callStatus').textContent = 'Sharing your screen <span class="ir-ic" data-ic="screen"></span>';
+    $('callStatus').textContent = 'Sharing your screen';
   } catch { alert('Screen sharing was cancelled or blocked.'); }
 };
 $('outputBtn').onclick = async () => {

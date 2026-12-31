@@ -1280,7 +1280,7 @@ const msgObserver = new MutationObserver(() => {
     }
     if (S.mediaVisibility) {
       const a = document.createElement('a');
-      a.textContent = '<span class="ir-ic" data-ic="download"></span> Save photo';
+      a.innerHTML = '<span class="ir-ic" data-ic="download"></span> Save photo';
       a.href = img.src; a.download = 'ir-call-photo.jpg'; a.target = '_blank';
       a.className = 'media-save';
       img.after(a);
