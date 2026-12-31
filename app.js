@@ -55,18 +55,41 @@ function previewOf(m) {
 
 // ------------------------------------------------------------- navigation
 const VIEWS = ['Chats', 'Updates', 'Contacts', 'Calls', 'Profile'];
-function showTab(name) {
+let currentTab = 'Chats';
+// History-based navigation so the Android hardware back button (WebView
+// canGoBack/goBack) and browser back move inside the app instead of
+// exiting: chat -> previous tab, other tab -> Chats.
+function pushNav(state) {
+  const cur = history.state;
+  if (cur && cur.view === state.view && !!cur.chat === !!state.chat &&
+      cur.chatId === state.chatId && cur.channelId === state.channelId) return;
+  history.pushState(state, '');
+}
+history.replaceState({ view: 'Chats', chat: false }, '');
+function showTab(name, opts) {
+  currentTab = name;
   $('viewChat').hidden = true;
   for (const v of VIEWS) $('view' + v).hidden = v !== name;
   document.querySelectorAll('#tabbar .tab').forEach(t =>
     t.classList.toggle('active', t.dataset.tab === name));
   $('fabNew').hidden = name !== 'Chats';
   $('menuDrop').hidden = true;
+  if (entered && !(opts && opts.fromPop)) pushNav({ view: name, chat: false });
 }
 window.showTab = showTab;
+window.addEventListener('popstate', e => {
+  if (!entered) return;
+  const st = e.state || { view: 'Chats', chat: false };
+  if (st.chat && st.chatId) window.openChat(st.chatId, { fromPop: true });
+  else if (st.chat && st.channelId) window.openChannel(st.channelId, { fromPop: true });
+  else showTab(VIEWS.includes(st.view) ? st.view : 'Chats', { fromPop: true });
+});
 document.querySelectorAll('#tabbar .tab').forEach(t =>
   t.onclick = () => showTab(t.dataset.tab));
-$('backBtn').onclick = () => showTab('Chats');
+$('backBtn').onclick = () => {
+  if (history.state && history.state.chat) history.back();
+  else showTab('Chats');
+};
 $('fabNew').onclick = () => { showTab('Contacts'); $('searchQ').focus(); };
 $('menuBtn').onclick = e => { e.stopPropagation(); $('menuDrop').hidden = !$('menuDrop').hidden; };
 document.addEventListener('click', e => {
@@ -549,7 +572,7 @@ $('createGroup').onclick = async () => {
   openChat(data);
 };
 
-window.openChat = async id => {
+window.openChat = async (id, opts) => {
   currentChannel = null;
   currentChat = conversations.find(c => c.id === id) || null;
   const title = currentChat ? chatName(currentChat) : 'Chat';
@@ -566,6 +589,7 @@ window.openChat = async id => {
   }
   $('voiceCallBtn').hidden = $('videoCallBtn').hidden = false;
   $('viewChat').hidden = false;
+  if (!(opts && opts.fromPop)) pushNav({ view: currentTab, chat: true, chatId: id });
   loadMessages();
 };
 
@@ -757,7 +781,7 @@ window.joinChannel = async id => {
   openChannel(id);
 };
 
-window.openChannel = async id => {
+window.openChannel = async (id, opts) => {
   currentChat = null;
   currentChannel = channels.find(c => c.id === id) || { id, name: 'Channel' };
   $('chatTitle').textContent = currentChannel.name;
@@ -766,6 +790,7 @@ window.openChannel = async id => {
     avatarHtml(currentChannel.name).replace('class="avatar"', 'id="chatAvatar" class="avatar"');
   $('voiceCallBtn').hidden = $('videoCallBtn').hidden = true;
   $('viewChat').hidden = false;
+  if (!(opts && opts.fromPop)) pushNav({ view: currentTab, chat: true, channelId: id });
   loadChannelPosts();
 };
 
