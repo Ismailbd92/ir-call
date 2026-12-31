@@ -1,0 +1,1323 @@
+// IR Call full Settings (WhatsApp-style structure, IR Call own branding).
+// Every row opens a real screen. Settings persist in localStorage and sync
+// to profiles.settings (jsonb) when supabase/settings-full.sql has been run;
+// without that column everything still works on this device.
+(function () {
+'use strict';
+const APP_VERSION = '1.3.0';
+const DEFAULTS = {
+  theme: 'light', wallpaper: 'beige', fontSize: 'medium', fontScale: 100,
+  reduceAnimation: false, highContrast: false,
+  securityNotif: true, twoStepHash: '', appLockHash: '', lockedChats: [],
+  lastSeen: 'friends', photoPrivacy: 'friends', aboutPrivacy: 'friends',
+  linksPrivacy: 'friends', statusPrivacy: 'friends', readReceipts: true,
+  defaultTimer: 0, chatTimers: {}, groupsAdd: 'friends',
+  avatarStickers: true, protectIp: false, linkPreviews: true,
+  enterIsSend: true, mediaVisibility: true, keepArchived: true,
+  voiceTranscripts: true,
+  conversationTones: true, messageNotif: true, groupNotif: true,
+  callNotif: true, reactionNotif: true, tone: 'ding',
+  autoDownload: 'wifi', uploadQuality: 'standard',
+  business: { name: '', category: '', description: '', hours: '' },
+  catalog: []
+};
+let S = { ...DEFAULTS };
+try {
+  const saved = JSON.parse(localStorage.getItem('ir_settings_v1') || '{}');
+  S = { ...DEFAULTS, ...saved, business: { ...DEFAULTS.business, ...(saved.business || {}) } };
+} catch {}
+// migrate old prefs
+if (localStorage.getItem('ir_pref_theme')) S.theme = localStorage.getItem('ir_pref_theme');
+if (localStorage.getItem('ir_pref_wallpaper')) S.wallpaper = localStorage.getItem('ir_pref_wallpaper');
+if (localStorage.getItem('ir_pref_ringtone') === 'off') S.callNotif = false;
+if (localStorage.getItem('ir_pref_notify') === 'off') S.messageNotif = false;
+if (localStorage.getItem('ir_pref_lastseen') === 'off') S.lastSeen = 'nobody';
+
+let syncTimer = null, remoteLoaded = false;
+function persist() {
+  localStorage.setItem('ir_settings_v1', JSON.stringify(S));
+  localStorage.setItem('ir_pref_theme', S.theme);
+  localStorage.setItem('ir_pref_wallpaper', S.wallpaper);
+  localStorage.setItem('ir_pref_ringtone', S.callNotif ? 'on' : 'off');
+  localStorage.setItem('ir_pref_notify', S.messageNotif ? 'on' : 'off');
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(syncRemote, 600);
+}
+async function syncRemote() {
+  if (typeof me === 'undefined' || !me) return;
+  try {
+    const { error } = await sb.from('profiles').update({ settings: S }).eq('id', me.id);
+    window.__irSettingsSynced = !error;
+  } catch { window.__irSettingsSynced = false; }
+}
+async function loadRemote() {
+  if (remoteLoaded || typeof me === 'undefined' || !me) return;
+  remoteLoaded = true;
+  try {
+    const { data, error } = await sb.from('profiles').select('settings').eq('id', me.id).maybeSingle();
+    if (!error && data && data.settings && Object.keys(data.settings).length) {
+      S = { ...DEFAULTS, ...data.settings, business: { ...DEFAULTS.business, ...(data.settings.business || {}) } };
+      localStorage.setItem('ir_settings_v1', JSON.stringify(S));
+      window.__irSettingsSynced = true;
+    } else window.__irSettingsSynced = !error;
+  } catch { window.__irSettingsSynced = false; }
+  applyAll();
+  maybeLock();
+}
+window.IRSettings = {
+  get: k => S[k],
+  set: (k, v) => { S[k] = v; persist(); applyAll(); },
+  all: () => ({ ...S }),
+  version: APP_VERSION
+};
+
+function applyAll() {
+  document.body.classList.toggle('dark', S.theme === 'dark');
+  document.body.classList.toggle('reduce-motion', !!S.reduceAnimation);
+  document.body.classList.toggle('high-contrast', !!S.highContrast);
+  const vc = document.getElementById('viewChat');
+  if (vc) vc.className = S.wallpaper === 'beige' ? '' : 'wall-' + S.wallpaper;
+  const sizes = { small: 14, medium: 16, large: 18 };
+  document.documentElement.style.fontSize =
+    Math.round((sizes[S.fontSize] || 16) * (S.fontScale || 100) / 100) + 'px';
+  document.body.dataset.fontsize = S.fontSize;
+  const st = document.getElementById('stickerBtn');
+  if (st) st.style.display = S.avatarStickers ? '' : 'none';
+}
+
+// ------------------------------------------------------------ helpers
+const body = () => document.getElementById('settingsBody');
+const title = t => { document.getElementById('settingsTitle').textContent = t; };
+function note(t) { return `<p class="note">${t}</p>`; }
+function msgEl() { return document.getElementById('sMsg'); }
+function setMsg(t) { const m = msgEl(); if (m) m.textContent = t; }
+function row(icon, label, sub, onclick) {
+  return `<button class="settings-row" type="button" onclick="${onclick}">
+    <span class="sicon">${icon}</span>
+    <span class="grow"><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</span>
+    <span class="chev">›</span></button>`;
+}
+function toggle(key, label, sub) {
+  return `<div class="toggle-row"><span class="grow"><b>${label}</b><small>${sub || ''}</small></span>
+   <button class="switch ${S[key] ? 'on' : ''}" type="button" aria-label="${label}"
+     onclick="irToggle('${key}',this)"></button></div>`;
+}
+window.irToggle = (key, btn) => {
+  S[key] = !S[key]; persist(); applyAll();
+  btn.classList.toggle('on', !!S[key]);
+};
+function choice(key, label, options) {
+  return `<h3>${label}</h3><div class="choice-row">${options.map(([v, l]) =>
+    `<button class="choice ${String(S[key]) === String(v) ? 'on' : ''}" type="button"
+      onclick="irChoice('${key}','${v}')">${l}</button>`).join('')}</div>`;
+}
+window.irChoice = (key, v) => {
+  if (['defaultTimer'].includes(key)) v = Number(v);
+  S[key] = v; persist(); applyAll();
+  if (window.__irRerender) window.__irRerender();
+};
+function panel(html) { body().innerHTML = `<div class="settings-panel">${html}<p id="sMsg" class="note"></p></div>`; }
+function download(name, text, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: type || 'application/json' }));
+  a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+async function sha256(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('ir-call:' + text));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+function playTone(kind) {
+  try {
+    const ctx = playTone.ctx || (playTone.ctx = new (window.AudioContext || window.webkitAudioContext)());
+    const notes = { ding: [880, 1320], pop: [520], chime: [660, 880, 990], soft: [440, 554] }[kind || S.tone] || [880];
+    notes.forEach((f, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = f; o.type = 'sine';
+      g.gain.setValueAtTime(0.12, ctx.currentTime + i * 0.14);
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.14 + 0.35);
+      o.connect(g).connect(ctx.destination);
+      o.start(ctx.currentTime + i * 0.14); o.stop(ctx.currentTime + i * 0.14 + 0.4);
+    });
+  } catch {}
+}
+window.irPlayTone = playTone;
+function notify(titleText, text) {
+  if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
+    try { new Notification(titleText, { body: text, icon: 'icon-192.png' }); } catch {}
+  }
+}
+
+// ------------------------------------------------------------ navigation
+let stack = [];
+window.openSettings = section => {
+  document.getElementById('settingsView').hidden = false;
+  stack = [];
+  if (section) openSettingsSection(section); else renderHome();
+};
+function closeSettings() { document.getElementById('settingsView').hidden = true; stack = []; }
+document.getElementById('settingsBack').onclick = () => {
+  if (!stack.length) { closeSettings(); return; }
+  stack.pop();
+  const prev = stack[stack.length - 1];
+  if (prev) render(prev, false); else renderHome();
+};
+function renderHome() {
+  stack = [];
+  title('Settings');
+  const photo = (typeof myPhoto === 'function') ? myPhoto() : '';
+  const rows = [
+    ['account', '🔑', 'Account', 'Security, email, two-step, delete'],
+    ['privacy', '🔒', 'Privacy', 'Last seen, photo, blocked, lock'],
+    ['chats', '💬', 'Chats', 'Theme, wallpaper, backup, history'],
+    ['notifications', '🔔', 'Notifications', 'Message, group and call alerts'],
+    ['storage', '🗄️', 'Storage and data', 'Manage storage, auto-download, quality'],
+    ['accessibility', '♿', 'Accessibility', 'Font size, animation, contrast'],
+    ['invite', '✉️', 'Invite a friend', 'Share IR Call'],
+    ['accountsCenter', '👥', 'Accounts Center', 'Phone, email and Google logins'],
+    ['business', '🏪', 'Business', 'Profile, catalog and tools'],
+    ['help', '❓', 'Help', 'Help Center, contact, terms']
+  ];
+  body().innerHTML = `
+   <button class="settings-profile-head" type="button" onclick="openSettingsSection('profile')">
+    <span class="avatar" style="background:#0b7a6e">${photo ? `<img src="${esc(photo)}" alt="">` : esc(nameOf(me)[0].toUpperCase())}</span>
+    <span class="grow" style="flex:1"><b style="font-size:19px">${esc(nameOf(me))}</b>
+    <small style="display:block;color:#6b7280">${esc(me.bio || 'Tap to edit profile')}</small></span>
+    <span class="chev">›</span></button>
+   <div class="settings-list">
+    ${rows.map(r => row(r[1], r[2], r[3], `openSettingsSection('${r[0]}')`)).join('')}
+    <button class="settings-row danger-row" type="button" onclick="document.getElementById('logout').click()">
+     <span class="sicon">🚪</span><span class="grow"><b>Log out</b><small>Sign out of this device</small></span>
+     <span class="chev">›</span></button>
+   </div>
+   ${note('Settings save on this phone' + (window.__irSettingsSynced ? ' and sync to your account.' : '. Account sync needs one server update (settings-full.sql); until then they stay on this device.'))}`;
+}
+window.openSettingsSection = section => render(section, true);
+function render(section, push) {
+  if (push) stack.push(section);
+  window.__irRerender = () => render(section, false);
+  const fn = SECTIONS[section];
+  if (fn) fn(); else renderHome();
+  body().scrollTop = 0;
+}
+window.irOpenSub = section => render(section, true);
+
+// ------------------------------------------------------------ sections
+const SECTIONS = {};
+SECTIONS.profile = () => {
+  title('Profile');
+  const photo = myPhoto();
+  const phone = phoneOfEmail(me.email);
+  panel(`
+   <div style="text-align:center;padding:18px 0 6px">
+    <div class="avatar call-avatar" style="margin:0 auto 10px">${photo ? `<img src="${esc(photo)}" alt="">` : esc(nameOf(me)[0].toUpperCase())}</div>
+    <label class="primary small" style="display:inline-block;padding:9px 16px;border-radius:24px;color:#fff;background:#0b7a6e;cursor:pointer">
+     Change photo<input id="sPhoto" type="file" accept="image/*" hidden></label></div>
+   <label>Name<input id="sName" value="${esc(me.display_name || '')}"></label>
+   <label>Username<input id="sUsername" value="${esc(me.username || '')}"></label>
+   <label>Bio<input id="sBio" value="${esc(me.bio || '')}"></label>
+   <label>${phone ? 'Phone' : 'Email'}<input value="${esc(phone || me.email || '')}" disabled></label>
+   <button id="sSave" class="primary wide" type="button">Save</button>`);
+  document.getElementById('sPhoto').onchange = async () => {
+    const f = document.getElementById('sPhoto').files[0];
+    if (!f) return;
+    try {
+      const ext = (f.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const path = `${me.id}/avatar-${Date.now()}.${ext || 'jpg'}`;
+      const { error } = await sb.storage.from('media').upload(path, f, { contentType: f.type || undefined });
+      if (error) throw error;
+      const url = await signedUrl(path);
+      localStorage.setItem('ir_my_photo', url);
+      const up = await sb.from('profiles').update({ avatar_url: url }).eq('id', me.id);
+      if (!up.error) me.avatar_url = url;
+      renderMyProfile(); render('profile', false);
+      setMsg(up.error ? 'Photo saved on this device.' : 'Photo saved.');
+    } catch (e) { setMsg(e.message); }
+  };
+  document.getElementById('sSave').onclick = async () => {
+    document.getElementById('username').value = document.getElementById('sUsername').value;
+    document.getElementById('displayName').value = document.getElementById('sName').value;
+    document.getElementById('bio').value = document.getElementById('sBio').value;
+    await document.getElementById('saveProfile').onclick();
+    me.bio = document.getElementById('sBio').value.trim();
+    setMsg(document.getElementById('error').textContent || 'Saved.');
+  };
+};
+
+SECTIONS.account = () => {
+  title('Account');
+  body().innerHTML = `<div class="settings-list">
+   ${row('🛡️', 'Security notifications', S.securityNotif ? 'On' : 'Off', "irOpenSub('securityNotif')")}
+   ${row('🔐', 'Passkeys', 'Sign in with fingerprint or face', "irOpenSub('passkeys')")}
+   ${row('✉️', 'Email address', esc(isPhoneEmail(me.email) ? 'Not added' : me.email), "irOpenSub('email')")}
+   ${row('2️⃣', 'Two-step verification', S.twoStepHash ? 'PIN is on' : 'Off', "irOpenSub('twoStep')")}
+   ${row('📱', 'Change number', esc(phoneOfEmail(me.email) || 'No phone number'), "irOpenSub('changeNumber')")}
+   ${row('🔑', 'Change password', '', "irOpenSub('password')")}
+   ${row('📄', 'Request account info', 'Download your IR Call data', "irOpenSub('accountInfo')")}
+   ${row('🚩', 'Report', 'Report a person or a problem', "irOpenSub('report')")}
+   ${row('🗑️', 'Delete account', '', "irOpenSub('deleteAccount')")}
+  </div>`;
+};
+SECTIONS.securityNotif = () => {
+  title('Security notifications');
+  panel(toggle('securityNotif', 'Security notifications',
+    'Get an alert on this device when your password, email or PIN changes') +
+    note('Alerts show on this phone. Push notifications to a closed app are coming soon.'));
+};
+SECTIONS.passkeys = async () => {
+  title('Passkeys');
+  let support = 'Checking this device…';
+  panel(note('<span id="pkState">' + support + '</span>') +
+    note('Passkeys let you log in with fingerprint, face or screen lock instead of a password. ' +
+      'IR Call login does not use passkeys yet — this is coming soon. Phone + password, email code and Google work now.'));
+  try {
+    const ok = !!(window.PublicKeyCredential &&
+      await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable());
+    const el = document.getElementById('pkState');
+    if (el) el.textContent = ok
+      ? 'This device supports passkeys (fingerprint/face). IR Call will use them in a coming update.'
+      : 'This browser/device does not offer a built-in passkey authenticator.';
+  } catch {
+    const el = document.getElementById('pkState');
+    if (el) el.textContent = 'Could not check passkey support on this device.';
+  }
+};
+SECTIONS.email = () => {
+  title('Email address');
+  const current = isPhoneEmail(me.email) ? '' : me.email;
+  panel(`
+   <label>Current email<input value="${esc(current || 'No email added yet')}" disabled></label>
+   <label>${current ? 'New email' : 'Add email'}<input id="sEmail" type="email" placeholder="you@example.com"></label>
+   <button id="sEmailBtn" class="primary wide" type="button">${current ? 'Change email' : 'Add email'}</button>
+   ${note('We send a confirmation link to the new email. Tap it to finish. Your chats and friends stay the same.')}`);
+  document.getElementById('sEmailBtn').onclick = async () => {
+    const email = document.getElementById('sEmail').value.trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return setMsg('Write a correct email address.');
+    const { error } = await sb.auth.updateUser({ email });
+    setMsg(error ? error.message
+      : 'Confirmation link sent to ' + email + '. Open that email and tap the link.');
+    if (!error && S.securityNotif) notify('IR Call security', 'Email change requested');
+  };
+};
+function pinScreen(kind) {
+  const isTwo = kind === 'twoStep';
+  title(isTwo ? 'Two-step verification' : 'App lock');
+  const has = isTwo ? !!S.twoStepHash : !!S.appLockHash;
+  panel(`
+   ${note(isTwo
+     ? 'With two-step verification, IR Call asks for your 6-digit PIN every time you log in on a new device or after logging out.'
+     : 'App lock asks for your PIN when IR Call opens on this phone. Chat lock (Privacy) can lock single chats too.')}
+   <label>${has ? 'New PIN' : 'Create PIN'} (6 digits)<input id="sPin" inputmode="numeric" maxlength="6" type="password" placeholder="••••••"></label>
+   <label>Write it again<input id="sPin2" inputmode="numeric" maxlength="6" type="password" placeholder="••••••"></label>
+   ${has ? '<label>Current PIN<input id="sPinOld" inputmode="numeric" maxlength="6" type="password" placeholder="••••••"></label>' : ''}
+   <button id="sPinBtn" class="primary wide" type="button">${has ? 'Change PIN' : 'Turn on'}</button>
+   ${has ? '<button id="sPinOff" class="ghost wide" type="button">Turn off</button>' : ''}`);
+  const key = isTwo ? 'twoStepHash' : 'appLockHash';
+  document.getElementById('sPinBtn').onclick = async () => {
+    const pin = document.getElementById('sPin').value;
+    if (!/^\d{6}$/.test(pin)) return setMsg('PIN must be exactly 6 digits.');
+    if (pin !== document.getElementById('sPin2').value) return setMsg('The two PINs do not match.');
+    if (has && await sha256(document.getElementById('sPinOld').value) !== S[key])
+      return setMsg('Current PIN is wrong.');
+    S[key] = await sha256(pin); persist();
+    sessionStorage.setItem('ir_unlocked', '1');
+    if (S.securityNotif) notify('IR Call security', (isTwo ? 'Two-step PIN' : 'App lock PIN') + ' changed');
+    render(kind, false); setMsg('PIN saved. Keep it safe — we cannot see it.');
+  };
+  const off = document.getElementById('sPinOff');
+  if (off) off.onclick = async () => {
+    if (await sha256(document.getElementById('sPinOld').value) !== S[key])
+      return setMsg('Write your current PIN first, then tap Turn off.');
+    S[key] = ''; persist(); render(kind, false); setMsg('Turned off.');
+  };
+}
+SECTIONS.twoStep = () => pinScreen('twoStep');
+SECTIONS.appLock = () => pinScreen('appLock');
+SECTIONS.changeNumber = () => {
+  title('Change number');
+  const current = phoneOfEmail(me.email) || me.phone || '';
+  panel(`
+   <label>Current number<input value="${esc(current || 'No phone number on this account')}" disabled></label>
+   <label>New number (with country code)<input id="sNumber" type="tel" placeholder="+8801XXXXXXXXX"></label>
+   <button id="sNumberBtn" class="primary wide" type="button">Change number</button>
+   ${note('Friends will find you by the new number. Your chats, groups and friends stay. ' +
+     'Important: phone login uses your number + password. After changing, log in with the NEW number and the same password. ' +
+     'If the change cannot finish, nothing is changed and we tell you here.')}`);
+  document.getElementById('sNumberBtn').onclick = async () => {
+    const digits = normalizePhone(document.getElementById('sNumber').value, '');
+    if (!/^\d{8,15}$/.test(digits)) return setMsg('Write the full new number with country code.');
+    if ('+' + digits === current) return setMsg('That is already your number.');
+    setMsg('Changing…');
+    // 1) profile phone (friend search / display)
+    const prof = await sb.from('profiles').update({ phone: '+' + digits }).eq('id', me.id);
+    // 2) login identity for phone accounts = synthetic email
+    if (isPhoneEmail(me.email)) {
+      const { error } = await sb.auth.updateUser({ email: phoneToEmail(digits) });
+      if (error) {
+        if (!prof.error) await sb.from('profiles')
+          .update({ phone: current || null }).eq('id', me.id);
+        return setMsg('Number not changed: ' + error.message +
+          ' Your old number still works.');
+      }
+      me.email = phoneToEmail(digits);
+    }
+    me.phone = '+' + digits;
+    renderMyProfile();
+    setMsg(prof.error
+      ? 'Login number changed. Profile number will update after the server update (settings-full.sql). Log in next time with +' + digits + '.'
+      : 'Number changed to +' + digits + '. Log in next time with the new number, same password.');
+    if (S.securityNotif) notify('IR Call security', 'Phone number changed');
+  };
+};
+SECTIONS.password = () => {
+  title('Change password');
+  panel(`
+   <label>New password<input id="sPassword" type="password" placeholder="At least 6 characters"></label>
+   <button id="sPasswordBtn" class="primary wide" type="button">Change password</button>`);
+  document.getElementById('sPasswordBtn').onclick = async () => {
+    const pw = document.getElementById('sPassword').value;
+    if (pw.length < 6) return setMsg('Password must be at least 6 characters.');
+    const { error } = await sb.auth.updateUser({ password: pw });
+    setMsg(error ? error.message : 'Password changed.');
+    if (!error && S.securityNotif) notify('IR Call security', 'Password changed');
+  };
+};
+async function collectMyData() {
+  const ids = conversations.map(c => c.id);
+  let messages = [];
+  if (ids.length) {
+    const { data } = await sb.from('messages')
+      .select('id,conversation_id,sender_id,kind,body,created_at')
+      .in('conversation_id', ids).order('created_at').limit(5000);
+    messages = data || [];
+  }
+  return {
+    app: 'IR Call', exportedAt: new Date().toISOString(),
+    profile: { id: me.id, username: me.username, display_name: me.display_name,
+      bio: me.bio, email: isPhoneEmail(me.email) ? null : me.email,
+      phone: phoneOfEmail(me.email) || me.phone || null },
+    settings: { ...S, twoStepHash: undefined, appLockHash: undefined },
+    friends: friends.map(f => ({ username: f.username, display_name: f.display_name })),
+    conversations: conversations.map(c => ({
+      id: c.id, type: c.type, name: chatName(c),
+      members: (c.memberProfiles || []).map(u => u.username)
+    })),
+    messages
+  };
+}
+SECTIONS.accountInfo = () => {
+  title('Request account info');
+  panel(note('Download a file with your profile, settings, friends, chats list and messages. ' +
+      'The file is made on your phone now — nothing is sent anywhere.') +
+    '<button id="sInfoBtn" class="primary wide" type="button">Download my info</button>');
+  document.getElementById('sInfoBtn').onclick = async () => {
+    setMsg('Making your file…');
+    try {
+      download('ir-call-account-info.json', JSON.stringify(await collectMyData(), null, 2));
+      setMsg('Downloaded. Check your downloads folder.');
+    } catch (e) { setMsg(e.message); }
+  };
+};
+SECTIONS.report = () => {
+  title('Report');
+  panel(`
+   <label>Who are you reporting?<select id="sReportWho" style="max-width:100%">
+     ${friends.map(f => `<option value="${f.id}">${esc(nameOf(f))} (@${esc(f.username || '')})</option>`).join('')}
+     <option value="">A problem with IR Call (not a person)</option></select></label>
+   <label>What happened?<input id="sReportWhy" placeholder="Write the reason"></label>
+   <button id="sReportBtn" class="primary wide" type="button">Send report</button>
+   ${note('Reports go to the IR Call team. The person is not told who reported them.')}`);
+  document.getElementById('sReportBtn').onclick = async () => {
+    const who = document.getElementById('sReportWho').value;
+    const why = document.getElementById('sReportWhy').value.trim();
+    if (!why) return setMsg('Write the reason first.');
+    if (who) {
+      const { error } = await sb.from('reports')
+        .insert({ from_id: me.id, to_id: who, reason: why.slice(0, 500) });
+      setMsg(error ? error.message : 'Report sent. Thank you.');
+    } else {
+      location.href = 'mailto:Winvo.info@gmail.com?subject=' +
+        encodeURIComponent('IR Call problem report') + '&body=' + encodeURIComponent(why);
+      setMsg('Your email app opened — press Send there to finish the report.');
+    }
+  };
+};
+SECTIONS.deleteAccount = () => {
+  title('Delete account');
+  panel(`
+   ${note('<b>This deletes your IR Call profile, friends, chats and messages.</b> ' +
+     'It cannot be undone. Groups you created stay for other members without you.')}
+   <label>Type DELETE to continue<input id="sDeleteWord" placeholder="DELETE"></label>
+   <button id="sDeleteBtn" class="danger wide" type="button">Delete my account</button>`);
+  document.getElementById('sDeleteBtn').onclick = async () => {
+    if (document.getElementById('sDeleteWord').value.trim() !== 'DELETE')
+      return setMsg('Type DELETE first.');
+    if (!confirm('Really delete your IR Call account? This cannot be undone.')) return;
+    setMsg('Deleting…');
+    // Server RPC (settings-full.sql) deletes profile + data; the auth login
+    // itself needs the server key, so we also record the request + sign out.
+    const rpc = await sb.rpc('delete_my_account');
+    if (rpc.error) {
+      const req = await sb.from('deletion_requests').insert({ user_id: me.id });
+      if (req.error) {
+        return setMsg('Delete is not ready on the server yet. Email Winvo.info@gmail.com ' +
+          'from your account email/number and we will delete it. Nothing was deleted now.');
+      }
+      setMsg('Deletion request saved. Your account will be deleted by the team. Logging out…');
+    } else setMsg('Account deleted. Logging out…');
+    localStorage.removeItem('ir_settings_v1');
+    setTimeout(async () => { await sb.auth.signOut(); location.reload(); }, 1600);
+  };
+};
+
+const VIS = [['everyone', 'Everyone'], ['friends', 'My friends'], ['nobody', 'Nobody']];
+SECTIONS.privacy = () => {
+  title('Privacy');
+  body().innerHTML = `<div class="settings-list">
+   ${row('🕐', 'Last seen and online', S.lastSeen, "irOpenSub('lastSeen')")}
+   ${row('🖼️', 'Profile photo', S.photoPrivacy, "irOpenSub('photoPrivacy')")}
+   ${row('ℹ️', 'About', S.aboutPrivacy, "irOpenSub('aboutPrivacy')")}
+   ${row('🔗', 'Links', S.linksPrivacy, "irOpenSub('linksPrivacy')")}
+   ${row('⭕', 'Status', S.statusPrivacy, "irOpenSub('statusPrivacy')")}
+   ${row('✓✓', 'Read receipts', S.readReceipts ? 'On' : 'Off', "irOpenSub('readReceipts')")}
+   ${row('⏳', 'Default message timer', timerLabel(S.defaultTimer), "irOpenSub('defaultTimer')")}
+   ${row('👥', 'Groups', 'Who can add you: ' + S.groupsAdd, "irOpenSub('groupsAdd')")}
+   ${row('😀', 'Avatar stickers', S.avatarStickers ? 'On' : 'Off', "irOpenSub('avatarStickers')")}
+   ${row('📍', 'Live location', liveWatch ? 'Sharing now' : 'Off', "irOpenSub('liveLocation')")}
+   ${row('🚫', 'Blocked contacts', '', "irOpenSub('blocked')")}
+   ${row('🔒', 'App lock', S.appLockHash ? 'PIN is on' : 'Off', "irOpenSub('appLock')")}
+   ${row('💬', 'Chat lock', S.lockedChats.length + ' locked', "irOpenSub('chatLock')")}
+   ${row('🛡️', 'Advanced', 'Protect IP, link previews', "irOpenSub('advanced')")}
+  </div>`;
+};
+function timerLabel(sec) {
+  return !sec ? 'Off' : sec === 86400 ? '24 hours' : sec === 604800 ? '7 days' : '90 days';
+}
+function visScreen(key, label, sub) {
+  title(label);
+  panel(choice(key, 'Who can see', VIS) + note(sub));
+}
+SECTIONS.lastSeen = () => visScreen('lastSeen', 'Last seen and online',
+  'If you choose Nobody, friends cannot see when you are online, and you cannot see theirs in chat headers.');
+SECTIONS.photoPrivacy = () => visScreen('photoPrivacy', 'Profile photo',
+  'Controls who sees your profile photo in IR Call.');
+SECTIONS.aboutPrivacy = () => visScreen('aboutPrivacy', 'About',
+  'Controls who sees your bio/about text.');
+SECTIONS.linksPrivacy = () => visScreen('linksPrivacy', 'Links',
+  'Controls who sees links you add to your profile.');
+SECTIONS.statusPrivacy = () => visScreen('statusPrivacy', 'Status',
+  'Controls who can see your status/story posts.');
+SECTIONS.readReceipts = () => {
+  title('Read receipts');
+  panel(toggle('readReceipts', 'Read receipts',
+    'Blue ticks when friends read your messages. If off, you also do not send read ticks.') +
+    note('In group chats, read ticks can still show.'));
+};
+SECTIONS.defaultTimer = () => {
+  title('Default message timer');
+  panel(choice('defaultTimer', 'New chats disappear after',
+    [[0, 'Off'], [86400, '24 hours'], [604800, '7 days'], [7776000, '90 days']]) +
+    note('Applies to new messages in chats without their own timer. ' +
+      'You can set a different timer per chat in Chat history settings. ' +
+      'Disappearing messages delete from IR Call, but someone could screenshot them.'));
+};
+SECTIONS.groupsAdd = () => {
+  title('Groups');
+  panel(choice('groupsAdd', 'Who can add you to groups', VIS) +
+    note('People who cannot add you can still send you a private message.'));
+};
+SECTIONS.avatarStickers = () => {
+  title('Avatar stickers');
+  panel(toggle('avatarStickers', 'Avatar stickers',
+    'Show the sticker button in chats'));
+};
+let liveWatch = null, liveTimer = null, liveChatId = null;
+SECTIONS.liveLocation = () => {
+  title('Live location');
+  panel(note(liveWatch
+      ? 'You are sharing live location in the open chat. It stops after 15 minutes or when you tap Stop.'
+      : 'Share your moving location in the chat you have open, for 15 minutes.') +
+    (liveWatch
+      ? '<button id="sLiveStop" class="danger wide" type="button">Stop sharing</button>'
+      : '<button id="sLiveStart" class="primary wide" type="button">Share in open chat</button>'));
+  const start = document.getElementById('sLiveStart');
+  if (start) start.onclick = () => {
+    if (typeof currentChat === 'undefined' || !currentChat)
+      return setMsg('Open a chat first, then come back here.');
+    if (!navigator.geolocation) return setMsg('Location is not available on this device.');
+    liveChatId = currentChat.id;
+    const sendPos = pos => {
+      if (typeof currentChat !== 'undefined' && currentChat && currentChat.id === liveChatId)
+        sendMessage('location', pos.coords.latitude + ',' + pos.coords.longitude).catch(() => {});
+    };
+    navigator.geolocation.getCurrentPosition(sendPos,
+      () => setMsg('Location not allowed.'), { enableHighAccuracy: true });
+    let last = 0;
+    liveWatch = navigator.geolocation.watchPosition(pos => {
+      if (Date.now() - last < 30000) return;
+      last = Date.now(); sendPos(pos);
+    }, () => {}, { enableHighAccuracy: true });
+    liveTimer = setTimeout(stopLive, 15 * 60 * 1000);
+    render('liveLocation', false); setMsg('Sharing live location for 15 minutes.');
+  };
+  const stop = document.getElementById('sLiveStop');
+  if (stop) stop.onclick = () => { stopLive(); render('liveLocation', false); setMsg('Stopped.'); };
+};
+function stopLive() {
+  if (liveWatch !== null && navigator.geolocation) navigator.geolocation.clearWatch(liveWatch);
+  liveWatch = null; clearTimeout(liveTimer);
+}
+SECTIONS.blocked = async () => {
+  title('Blocked contacts');
+  panel('<div id="blockedList"><p class="note">Loading…</p></div>' +
+    note('Blocked people cannot message or call you, and cannot see your last seen.'));
+  const { data: blocks } = await sb.from('blocks')
+    .select('to_id, profiles!blocks_to_id_fkey(id,username,display_name)')
+    .eq('from_id', me.id);
+  const el = document.getElementById('blockedList');
+  if (!el) return;
+  el.innerHTML = (blocks && blocks.length) ? blocks.map(b => `
+    <div class="item">${avatarHtml(nameOf(b.profiles))}
+     <span class="grow"><span class="name">${esc(nameOf(b.profiles))}</span></span>
+     <button class="small ghost" type="button" onclick="irUnblock('${b.to_id}')">Unblock</button></div>`).join('')
+    : '<p class="note">No blocked people.</p>';
+};
+window.irUnblock = async id => {
+  const { error } = await sb.from('blocks').delete().eq('from_id', me.id).eq('to_id', id);
+  if (error) return setMsg(error.message);
+  render('blocked', false); refresh();
+};
+SECTIONS.chatLock = () => {
+  title('Chat lock');
+  if (!S.appLockHash && !S.twoStepHash) {
+    panel(note('First set a PIN in App lock, then choose chats to lock with the same PIN.') +
+      '<button class="primary wide" type="button" onclick="irOpenSub(\'appLock\')">Set PIN</button>');
+    return;
+  }
+  panel(note('Locked chats ask for your PIN before opening on this phone.') +
+    conversations.map(c => `
+     <div class="toggle-row"><span class="grow"><b>${esc(chatName(c))}</b>
+      <small>${c.type === 'group' ? 'Group' : 'Chat'}</small></span>
+      <button class="switch ${S.lockedChats.includes(c.id) ? 'on' : ''}" type="button"
+        aria-label="Lock ${esc(chatName(c))}" onclick="irLockChat('${c.id}',this)"></button></div>`).join(''));
+};
+window.irLockChat = (id, btn) => {
+  S.lockedChats = S.lockedChats.includes(id)
+    ? S.lockedChats.filter(x => x !== id) : [...S.lockedChats, id];
+  persist(); btn.classList.toggle('on', S.lockedChats.includes(id));
+};
+SECTIONS.advanced = () => {
+  title('Advanced');
+  panel(toggle('protectIp', 'Protect IP address in calls',
+      'Relay calls so the other person cannot see your IP. Needs a relay server — calls may not connect until IR Call adds one.') +
+    toggle('linkPreviews', 'Link previews',
+      'Show a preview card under links in messages'));
+};
+
+SECTIONS.chats = () => {
+  title('Chats');
+  body().innerHTML = `<div class="settings-list">
+   ${row('🎨', 'Theme', S.theme, "irOpenSub('theme')")}
+   ${row('🖼️', 'Chat wallpaper', S.wallpaper, "irOpenSub('wallpaper')")}
+   ${row('↵', 'Enter is send', S.enterIsSend ? 'On' : 'Off', "irOpenSub('enterSend')")}
+   ${row('📷', 'Media visibility', S.mediaVisibility ? 'Save photos' : 'Off', "irOpenSub('mediaVisibility')")}
+   ${row('🗄️', 'Keep chats archived', S.keepArchived ? 'On' : 'Off', "irOpenSub('keepArchived')")}
+   ${row('🔠', 'Font size', S.fontSize, "irOpenSub('fontSize')")}
+   ${row('🎤', 'Voice message transcripts', S.voiceTranscripts ? 'On' : 'Off', "irOpenSub('transcripts')")}
+   ${row('💾', 'Chat backup', 'Export or import a backup file', "irOpenSub('backup')")}
+   ${row('🔁', 'Transfer chats', 'Move chats to another phone', "irOpenSub('transfer')")}
+   ${row('🕘', 'Chat history', 'Export, archive, clear, delete', "irOpenSub('chatHistory')")}
+  </div>`;
+};
+SECTIONS.theme = () => {
+  title('Theme');
+  panel(choice('theme', 'Appearance', [['light', '☀️ Light'], ['dark', '🌙 Dark']]));
+};
+SECTIONS.wallpaper = () => {
+  title('Chat wallpaper');
+  panel(choice('wallpaper', 'Wallpaper',
+    [['beige', 'Beige'], ['green', 'Green'], ['blue', 'Blue'], ['plain', 'Plain']]));
+};
+SECTIONS.enterSend = () => {
+  title('Enter is send');
+  panel(toggle('enterIsSend', 'Enter is send',
+    'Pressing Enter sends the message. Off: Enter does nothing, use the send button.'));
+};
+SECTIONS.mediaVisibility = () => {
+  title('Media visibility');
+  panel(toggle('mediaVisibility', 'Save to photos',
+    'Show a Save button under photos in chats so you can keep them in your gallery/downloads'));
+};
+SECTIONS.keepArchived = () => {
+  title('Keep chats archived');
+  panel(toggle('keepArchived', 'Keep chats archived',
+    'Archived chats stay archived when a new message arrives. Off: they come back to the chat list.'));
+};
+SECTIONS.fontSize = () => {
+  title('Font size');
+  panel(choice('fontSize', 'Font size',
+    [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']]));
+};
+SECTIONS.transcripts = () => {
+  title('Voice message transcripts');
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  panel(toggle('voiceTranscripts', 'Voice message transcripts',
+      'Show a Transcript button under voice messages') +
+    note(SR
+      ? 'This browser has speech recognition. Tap Transcript under a voice message; ' +
+        'if the browser cannot read the recording, IR Call will say so honestly.'
+      : 'This browser does not have speech recognition, so transcripts cannot work here yet. ' +
+        'Try Chrome on Android.'));
+};
+async function exportBackup() {
+  const data = await collectMyData();
+  download('ir-call-backup.json', JSON.stringify({ backup: true, ...data }, null, 2));
+}
+SECTIONS.backup = () => {
+  title('Chat backup');
+  panel(note('Backup saves your profile, settings, friends list and messages to a file on your phone. ' +
+      'Keep the file safe — anyone with it can read your messages.') +
+    '<button id="sBackupBtn" class="primary wide" type="button">Back up now</button>' +
+    '<label class="ghost wide" style="display:block;text-align:center;padding:11px;border-radius:24px;cursor:pointer;margin-top:12px">' +
+    'Import backup<input id="sImport" type="file" accept="application/json" hidden></label>');
+  document.getElementById('sBackupBtn').onclick = async () => {
+    setMsg('Making backup…');
+    try { await exportBackup(); setMsg('Backup downloaded.'); }
+    catch (e) { setMsg(e.message); }
+  };
+  document.getElementById('sImport').onchange = () => importBackup(document.getElementById('sImport').files[0]);
+};
+SECTIONS.transfer = () => {
+  title('Transfer chats');
+  panel(note('To move to a new phone: 1) On the old phone, download the transfer file. ' +
+      '2) Send the file to the new phone. 3) Log in on the new phone with the same number/email, ' +
+      'then Import the file here. Your account chats also load from the server when you log in.') +
+    '<button id="sTransferBtn" class="primary wide" type="button">Download transfer file</button>' +
+    '<label class="ghost wide" style="display:block;text-align:center;padding:11px;border-radius:24px;cursor:pointer;margin-top:12px">' +
+    'Import transfer file<input id="sImport2" type="file" accept="application/json" hidden></label>');
+  document.getElementById('sTransferBtn').onclick = async () => {
+    setMsg('Making transfer file…');
+    try { await exportBackup(); setMsg('Transfer file downloaded.'); }
+    catch (e) { setMsg(e.message); }
+  };
+  document.getElementById('sImport2').onchange = () =>
+    importBackup(document.getElementById('sImport2').files[0]);
+};
+async function importBackup(file) {
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (!data || data.app !== 'IR Call') return setMsg('That is not an IR Call backup file.');
+    if (data.settings) {
+      S = { ...DEFAULTS, ...data.settings,
+        twoStepHash: S.twoStepHash, appLockHash: S.appLockHash };
+      persist(); applyAll();
+    }
+    const count = (data.messages || []).length;
+    setMsg('Backup imported: settings restored. ' + count +
+      ' messages were in the file; your live chats load from your account.');
+  } catch (e) { setMsg('Could not read that file: ' + e.message); }
+}
+function archivedIds() {
+  try { return JSON.parse(localStorage.getItem('ir_archived') || '[]'); } catch { return []; }
+}
+function setArchived(ids) { localStorage.setItem('ir_archived', JSON.stringify(ids)); }
+window.irVisibleChats = list => {
+  let arch = archivedIds();
+  if (!S.keepArchived) {
+    const back = list.filter(c => arch.includes(c.id) && c.unread > 0).map(c => c.id);
+    if (back.length) { arch = arch.filter(id => !back.includes(id)); setArchived(arch); }
+  }
+  return list.filter(c => !arch.includes(c.id));
+};
+SECTIONS.chatHistory = () => {
+  title('Chat history');
+  const arch = archivedIds();
+  panel(
+    '<button id="sExportAll" class="primary wide" type="button">Export all chats</button>' +
+    '<button id="sClearAll" class="ghost wide" type="button">Clear all my messages</button>' +
+    note('Clear deletes messages you sent. Delete chat removes you from the chat. ' +
+      'Other people keep their copies.') +
+    conversations.map(c => `
+     <div class="item"><span class="grow"><span class="name">${esc(chatName(c))}</span>
+      <span class="preview" style="display:block">${arch.includes(c.id) ? 'Archived' : (c.type === 'group' ? 'Group' : 'Chat')}
+      · timer ${timerLabel(irTimerFor(c))}</span></span>
+      <span class="actions">
+       <button class="small ghost" type="button" onclick="irChatTimer('${c.id}')">Timer</button>
+       <button class="small ghost" type="button" onclick="irArchiveChat('${c.id}')">${arch.includes(c.id) ? 'Unarchive' : 'Archive'}</button>
+       <button class="small ghost" type="button" onclick="irExportChat('${c.id}')">Export</button>
+       <button class="small ghost" type="button" onclick="irClearChat('${c.id}')">Clear</button>
+       <button class="small ghost" type="button" onclick="irDeleteChat('${c.id}')">Delete</button>
+      </span></div>`).join(''));
+  document.getElementById('sExportAll').onclick = async () => {
+    setMsg('Exporting…');
+    try { await exportBackup(); setMsg('Export downloaded.'); }
+    catch (e) { setMsg(e.message); }
+  };
+  document.getElementById('sClearAll').onclick = async () => {
+    if (!confirm('Delete all messages you sent in every chat?')) return;
+    const { error } = await sb.from('messages').delete().eq('sender_id', me.id);
+    setMsg(error ? error.message : 'Your messages were cleared.');
+    refresh();
+  };
+};
+window.irTimerFor = c => {
+  if (!c) return S.defaultTimer || 0;
+  if (S.chatTimers && S.chatTimers[c.id] !== undefined) return S.chatTimers[c.id];
+  if (c.disappearing_seconds) return c.disappearing_seconds;
+  return S.defaultTimer || 0;
+};
+window.irChatTimer = async id => {
+  const pick = prompt('Disappearing timer for this chat:\n0 = off, 1 = 24 hours, 7 = 7 days, 90 = 90 days', '0');
+  if (pick === null) return;
+  const sec = { '0': 0, '1': 86400, '7': 604800, '90': 7776000 }[pick.trim()];
+  if (sec === undefined) return setMsg('Write 0, 1, 7 or 90.');
+  S.chatTimers = { ...(S.chatTimers || {}), [id]: sec };
+  persist();
+  const up = await sb.from('conversations').update({ disappearing_seconds: sec || null }).eq('id', id);
+  setMsg('Timer set to ' + timerLabel(sec) + ' for this chat.' +
+    (up.error ? ' (Saved on this phone; server sync needs settings-full.sql.)' : ''));
+  render('chatHistory', false);
+};
+window.irArchiveChat = id => {
+  let arch = archivedIds();
+  arch = arch.includes(id) ? arch.filter(x => x !== id) : [...arch, id];
+  setArchived(arch);
+  render('chatHistory', false); renderChats();
+};
+window.irExportChat = async id => {
+  const c = conversations.find(x => x.id === id);
+  const { data, error } = await sb.from('messages')
+    .select('sender_id,kind,body,created_at').eq('conversation_id', id)
+    .order('created_at').limit(5000);
+  if (error) return setMsg(error.message);
+  const names = {};
+  (c.memberProfiles || []).forEach(u => names[u.id] = nameOf(u));
+  const text = (data || []).map(m =>
+    `[${new Date(m.created_at).toLocaleString()}] ${names[m.sender_id] || 'User'}: ` +
+    (m.kind === 'text' || m.kind === 'sticker' ? m.body : '[' + m.kind + ']')).join('\n');
+  download('ir-call-' + chatName(c).replace(/[^\w-]+/g, '_') + '.txt', text, 'text/plain');
+  setMsg('Chat exported.');
+};
+window.irClearChat = async id => {
+  if (!confirm('Delete your messages in this chat?')) return;
+  const { error } = await sb.from('messages').delete()
+    .eq('conversation_id', id).eq('sender_id', me.id);
+  setMsg(error ? error.message : 'Your messages in this chat were cleared.');
+  refresh();
+};
+window.irDeleteChat = async id => {
+  if (!confirm('Delete this chat for you? You will leave the chat.')) return;
+  const { error } = await sb.from('conversation_members').delete()
+    .eq('conversation_id', id).eq('user_id', me.id);
+  if (error) return setMsg(error.message);
+  setArchived(archivedIds().filter(x => x !== id));
+  setMsg('Chat deleted for you.');
+  await refresh(); render('chatHistory', false);
+};
+
+SECTIONS.notifications = () => {
+  title('Notifications');
+  panel(
+    toggle('conversationTones', 'Conversation tones', 'Play a tone for new messages') +
+    choice('tone', 'Message tone', [['ding', 'Ding'], ['pop', 'Pop'], ['chime', 'Chime'], ['soft', 'Soft']]) +
+    '<button id="sToneTest" class="ghost wide" type="button">Play tone</button>' +
+    toggle('messageNotif', 'Message notifications', 'Alerts for new messages') +
+    toggle('groupNotif', 'Group notifications', 'Alerts for group messages') +
+    toggle('callNotif', 'Call notifications', 'Ringtone for incoming calls') +
+    toggle('reactionNotif', 'Reaction notifications', 'Alerts when someone reacts') +
+    '<button id="sNotifyPerm" class="primary wide" type="button">Allow phone notifications</button>' +
+    note('In-app tones and ringtone work now. Push to a fully closed app needs a notification server — coming soon.'));
+  document.getElementById('sToneTest').onclick = () => playTone(S.tone);
+  document.getElementById('sNotifyPerm').onclick = async () => {
+    if (!('Notification' in window)) return setMsg('This browser does not support notifications.');
+    const r = await Notification.requestPermission();
+    setMsg(r === 'granted' ? 'Notifications allowed on this device.'
+      : 'Notifications not allowed. You can change this in phone settings.');
+  };
+};
+SECTIONS.storage = () => {
+  title('Storage and data');
+  body().innerHTML = `<div class="settings-list">
+   ${row('🗄️', 'Manage storage', '', "irOpenSub('manageStorage')")}
+   ${row('📶', 'Network usage', '', "irOpenSub('networkUsage')")}
+   ${row('⬇️', 'Media auto-download', S.autoDownload, "irOpenSub('autoDownload')")}
+   ${row('🖼️', 'Upload quality', S.uploadQuality, "irOpenSub('uploadQuality')")}
+   ${row('🛡️', 'Proxy settings', 'Coming soon', "irOpenSub('proxy')")}
+  </div>`;
+};
+SECTIONS.manageStorage = async () => {
+  title('Manage storage');
+  panel('<div id="storageInfo"><p class="note">Checking…</p></div>' +
+    '<button id="sClearCache" class="primary wide" type="button">Clear cache</button>' +
+    note('Clearing cache does not delete chats or log you out. Photos load again when you open chats.'));
+  const fmt = b => b > 1048576 ? (b / 1048576).toFixed(1) + ' MB'
+    : b > 1024 ? Math.round(b / 1024) + ' KB' : b + ' B';
+  let cacheBytes = 0, cacheCount = 0;
+  try {
+    for (const name of await caches.keys()) {
+      const cache = await caches.open(name);
+      for (const req of await cache.keys()) {
+        cacheCount++;
+        const res = await cache.match(req);
+        if (res) cacheBytes += (await res.clone().blob()).size;
+      }
+    }
+  } catch {}
+  let estimate = '';
+  try {
+    if (navigator.storage && navigator.storage.estimate) {
+      const e = await navigator.storage.estimate();
+      estimate = '<p class="note">This site uses about ' + fmt(e.usage || 0) + ' on this device.</p>';
+    }
+  } catch {}
+  const localBytes = Object.keys(localStorage)
+    .reduce((n, k) => n + k.length + (localStorage.getItem(k) || '').length, 0);
+  const el = document.getElementById('storageInfo');
+  if (el) el.innerHTML =
+    `<p class="note">App cache: ${fmt(cacheBytes)} (${cacheCount} files)</p>` +
+    `<p class="note">Settings &amp; local data: ${fmt(localBytes)}</p>` + estimate +
+    `<p class="note">Chats and media are stored on the server, not counted here.</p>`;
+  document.getElementById('sClearCache').onclick = async () => {
+    try {
+      for (const name of await caches.keys()) await caches.delete(name);
+      setMsg('Cache cleared. Reopen the app to load the newest version.');
+    } catch (e) { setMsg(e.message); }
+  };
+};
+SECTIONS.networkUsage = () => {
+  title('Network usage');
+  let bytes = 0, count = 0;
+  try {
+    for (const e of performance.getEntriesByType('resource')) {
+      bytes += e.transferSize || e.encodedBodySize || 0; count++;
+    }
+  } catch {}
+  const conn = navigator.connection || {};
+  panel(
+    `<p class="note">This session downloaded about <b>${(bytes / 1048576).toFixed(2)} MB</b> (${count} files).</p>` +
+    `<p class="note">Connection: ${esc(conn.effectiveType || 'unknown')}${conn.saveData ? ' · Data saver on' : ''}</p>` +
+    note('Calls use your internet directly (peer to peer). A voice call uses much less data than video. ' +
+      'Exact per-chat counting needs the phone app — coming soon.'));
+};
+SECTIONS.autoDownload = () => {
+  title('Media auto-download');
+  panel(choice('autoDownload', 'Download photos automatically',
+    [['wifi', 'Wi-Fi only'], ['mobile', 'Wi-Fi + mobile'], ['never', 'Never']]) +
+    note('When off for your connection, photos show a Tap to load button instead.'));
+};
+SECTIONS.uploadQuality = () => {
+  title('Upload quality');
+  panel(choice('uploadQuality', 'Photo upload quality',
+    [['standard', 'Standard (smaller)'], ['high', 'High (bigger)']]) +
+    note('Standard compresses photos before sending, saving data. High keeps more detail.'));
+};
+SECTIONS.proxy = () => {
+  title('Proxy settings');
+  panel(note('Proxy settings let IR Call connect through another server when your network blocks it. ' +
+    'A web page cannot change your phone proxy — this needs the installed app and a proxy server. ' +
+    '<b>Coming soon.</b> IR Call works on normal Wi-Fi and mobile data now.'));
+};
+SECTIONS.accessibility = () => {
+  title('Accessibility');
+  panel(
+    choice('fontSize', 'Font size', [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']]) +
+    `<label>Display size <span id="scaleVal">${S.fontScale}%</span>
+      <input id="sScale" type="range" min="85" max="130" step="5" value="${S.fontScale}" style="width:100%"></label>` +
+    toggle('reduceAnimation', 'Reduce animation', 'Less movement in the app') +
+    toggle('highContrast', 'High contrast', 'Stronger colours and borders') +
+    note('Your phone accessibility settings (screen reader, system font) also work with IR Call.'));
+  document.getElementById('sScale').oninput = e => {
+    S.fontScale = Number(e.target.value);
+    document.getElementById('scaleVal').textContent = S.fontScale + '%';
+    persist(); applyAll();
+  };
+};
+SECTIONS.help = () => {
+  title('Help');
+  body().innerHTML = `<div class="settings-list">
+   ${row('❓', 'Help Center', 'Answers to common questions', "irOpenSub('helpCenter')")}
+   ${row('✉️', 'Contact us', 'Winvo.info@gmail.com', "irOpenSub('contact')")}
+   ${row('📜', 'Terms and Privacy Policy', '', "irOpenSub('terms')")}
+   ${row('ℹ️', 'App info', 'Version ' + APP_VERSION, "irOpenSub('appInfo')")}
+  </div>`;
+};
+SECTIONS.helpCenter = () => {
+  title('Help Center');
+  panel(`
+   <h3>How do I log in?</h3><p class="note">Phone number + password, email code, or Google. No SMS codes, free.</p>
+   <h3>How do I call?</h3><p class="note">Contacts → add friend → Chats → phone or video icon. In a call, tap Add to bring more people in. Allow microphone/camera when asked.</p>
+   <h3>Call has no sound?</h3><p class="note">Tap anywhere in the app once (browsers need a tap before sound), check the phone is not on silent, and turn on Settings → Notifications → Call notifications.</p>
+   <h3>Group admin?</h3><p class="note">Tap the group name in a group chat to see members, who created it, and admins.</p>
+   <h3>Forgot password?</h3><p class="note">Log in with email code or Google if you added them, or contact us.</p>
+   <h3>Is it free?</h3><p class="note">Yes. Calls use your internet data.</p>`);
+};
+SECTIONS.contact = () => {
+  title('Contact us');
+  panel(note('Email us and we will reply: <b>Winvo.info@gmail.com</b>') +
+    '<a class="primary wide" style="display:block;text-align:center;text-decoration:none" ' +
+    'href="mailto:Winvo.info@gmail.com?subject=IR%20Call%20help">Write email</a>');
+};
+SECTIONS.terms = () => {
+  title('Terms and Privacy Policy');
+  panel(note('Read how IR Call works and how your data is used.') +
+    '<p><a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a></p>' +
+    '<p><a href="terms.html" target="_blank" rel="noopener">Terms of Service</a></p>');
+};
+SECTIONS.appInfo = () => {
+  title('App info');
+  panel(`<h3>IR Call</h3>
+   <p class="note">Version ${APP_VERSION}</p>
+   <p class="note">Chat, voice and video calls with friends. Free, no SMS codes.</p>
+   <p class="note">Updates arrive automatically when you reopen the app — no reinstall needed.</p>`);
+};
+SECTIONS.invite = () => {
+  title('Invite a friend');
+  const link = location.origin + location.pathname;
+  panel(note('Send this link to a friend. They log in free and search your username ' +
+      '<b>@' + esc(me.username || '') + '</b>.') +
+    `<label>Invite link<input id="sInviteLink" value="${esc(link)}" readonly></label>` +
+    '<button id="sInviteShare" class="primary wide" type="button">Share invite</button>' +
+    '<button id="sInviteCopy" class="ghost wide" type="button">Copy link</button>');
+  document.getElementById('sInviteShare').onclick = async () => {
+    const text = 'Chat and call me free on IR Call: ' + link + ' — my username is @' + (me.username || '');
+    if (navigator.share) { try { await navigator.share({ title: 'IR Call', text, url: link }); } catch {} }
+    else setMsg('Sharing is not available here — copy the link instead.');
+  };
+  document.getElementById('sInviteCopy').onclick = async () => {
+    try { await navigator.clipboard.writeText(link); setMsg('Link copied.'); }
+    catch { document.getElementById('sInviteLink').select(); setMsg('Copy the link above.'); }
+  };
+};
+SECTIONS.accountsCenter = () => {
+  title('Accounts Center');
+  const phone = phoneOfEmail(me.email) || me.phone || '';
+  const email = isPhoneEmail(me.email) ? '' : me.email;
+  panel(
+    `<p class="note"><b>Username:</b> @${esc(me.username || '')}</p>` +
+    `<p class="note"><b>Phone login:</b> ${phone ? esc(phone) + ' + password' : 'Not added'}</p>` +
+    `<p class="note"><b>Email login:</b> ${email ? esc(email) : 'Not added'}</p>` +
+    `<p class="note"><b>Google login:</b> ${email && /gmail\.com$/i.test(email) ? 'Use Continue with Google with this email' : 'Available on the login screen'}</p>` +
+    note('All logins open the same IR Call account when they use the same email. ' +
+      'Add an email in Account → Email address so you can also log in with a code.') +
+    '<button class="primary wide" type="button" onclick="irOpenSub(\'email\')">Manage email</button>');
+};
+SECTIONS.business = () => {
+  title('Business');
+  body().innerHTML = `<div class="settings-list">
+   ${row('🏪', 'Business profile', esc(S.business.name || 'Not set up'), "irOpenSub('businessProfile')")}
+   ${row('🛍️', 'Catalog', S.catalog.length + ' items', "irOpenSub('catalog')")}
+   ${row('🧰', 'Business tools', 'Greeting, away message, labels', "irOpenSub('businessTools')")}
+   ${row('📣', 'Ads', 'Coming soon', "irOpenSub('businessAds')")}
+   ${row('💳', 'Payments', 'Coming soon', "irOpenSub('businessPayments')")}
+  </div>`;
+};
+SECTIONS.businessProfile = () => {
+  title('Business profile');
+  const b = S.business;
+  panel(`
+   <label>Business name<input id="bName" value="${esc(b.name)}" placeholder="Your shop name"></label>
+   <label>Category<input id="bCategory" value="${esc(b.category)}" placeholder="Shop, restaurant, service…"></label>
+   <label>Description<input id="bDesc" value="${esc(b.description)}" placeholder="What you sell or do"></label>
+   <label>Opening hours<input id="bHours" value="${esc(b.hours)}" placeholder="Sat–Thu 9am–9pm"></label>
+   <button id="bSave" class="primary wide" type="button">Save business profile</button>` +
+   note('Saved to your account settings. Friends can ask you about your business in chat.'));
+  document.getElementById('bSave').onclick = () => {
+    S.business = {
+      name: document.getElementById('bName').value.trim(),
+      category: document.getElementById('bCategory').value.trim(),
+      description: document.getElementById('bDesc').value.trim(),
+      hours: document.getElementById('bHours').value.trim()
+    };
+    persist(); setMsg('Business profile saved.');
+  };
+};
+SECTIONS.catalog = () => {
+  title('Catalog');
+  panel(
+    (S.catalog.length ? S.catalog.map((item, i) => `
+     <div class="item"><span class="grow"><span class="name">${esc(item.name)}</span>
+      <span class="preview" style="display:block">${esc(item.price || '')} ${esc(item.desc || '')}</span></span>
+      <span class="actions">
+       <button class="small ghost" type="button" onclick="irCatalogSend(${i})">Send in chat</button>
+       <button class="small ghost" type="button" onclick="irCatalogDelete(${i})">Delete</button>
+      </span></div>`).join('') : note('No items yet. Add your first product below.')) +
+    `<label>Item name<input id="cName" placeholder="Product name"></label>
+     <label>Price<input id="cPrice" placeholder="৳500"></label>
+     <label>Description<input id="cDesc" placeholder="Short description"></label>
+     <button id="cAdd" class="primary wide" type="button">Add item</button>`);
+  document.getElementById('cAdd').onclick = () => {
+    const name = document.getElementById('cName').value.trim();
+    if (!name) return setMsg('Write the item name.');
+    S.catalog = [...S.catalog, {
+      name, price: document.getElementById('cPrice').value.trim(),
+      desc: document.getElementById('cDesc').value.trim()
+    }];
+    persist(); render('catalog', false); setMsg('Item added.');
+  };
+};
+window.irCatalogDelete = i => {
+  S.catalog = S.catalog.filter((_, x) => x !== i);
+  persist(); render('catalog', false);
+};
+window.irCatalogSend = async i => {
+  const item = S.catalog[i];
+  if (!item) return;
+  if (typeof currentChat === 'undefined' || !currentChat)
+    return setMsg('Open a chat first, then send the item from here.');
+  try {
+    await sendMessage('text', '🛍️ ' + item.name +
+      (item.price ? ' — ' + item.price : '') + (item.desc ? '\n' + item.desc : ''));
+    setMsg('Sent to the open chat.');
+  } catch (e) { setMsg(e.message); }
+};
+SECTIONS.businessTools = () => {
+  title('Business tools');
+  panel(
+    `<label>Greeting message<input id="bGreeting" value="${esc(S.business.greeting || '')}"
+       placeholder="Hello! Thanks for messaging us."></label>
+     <label>Away message<input id="bAway" value="${esc(S.business.away || '')}"
+       placeholder="We are closed now, we reply soon."></label>
+     <button id="bToolsSave" class="primary wide" type="button">Save</button>
+     <button id="bGreetingSend" class="ghost wide" type="button">Send greeting in open chat</button>` +
+    note('Labels and automatic replies need a server worker — coming soon. ' +
+      'Greeting/away texts save now and you can send them with one tap.'));
+  document.getElementById('bToolsSave').onclick = () => {
+    S.business.greeting = document.getElementById('bGreeting').value.trim();
+    S.business.away = document.getElementById('bAway').value.trim();
+    persist(); setMsg('Saved.');
+  };
+  document.getElementById('bGreetingSend').onclick = async () => {
+    if (typeof currentChat === 'undefined' || !currentChat)
+      return setMsg('Open a chat first.');
+    const text = document.getElementById('bGreeting').value.trim();
+    if (!text) return setMsg('Write a greeting first.');
+    try { await sendMessage('text', text); setMsg('Greeting sent.'); }
+    catch (e) { setMsg(e.message); }
+  };
+};
+SECTIONS.businessAds = () => {
+  title('Ads');
+  panel(note('Advertising your business inside IR Call is <b>coming soon</b>. ' +
+    'No money is taken now. You can share your catalog items in chats and groups free.'));
+};
+SECTIONS.businessPayments = () => {
+  title('Payments');
+  panel(note('Taking payments inside IR Call is <b>coming soon</b>. ' +
+    'No payment is set up and no money moves through IR Call now. ' +
+    'Agree payment with your customer outside the app until this launches.'));
+};
+
+// ------------------------------------------------------------ behaviour hooks
+function otherSettings(u) { return (u && u.settings) || {}; }
+window.irPresenceText = u => {
+  const os = otherSettings(u);
+  if (os.lastSeen === 'nobody') return '';
+  if (S.lastSeen === 'nobody') return '';
+  return isOnline(u) ? 'online'
+    : (u.last_seen ? 'last seen ' + fmtTime(u.last_seen) : 'offline');
+};
+window.irStatusVisible = author => {
+  if (!author || author.id === me.id) return true;
+  const v = otherSettings(author).statusPrivacy;
+  if (v === 'nobody') return false;
+  return true; // friends-only is already enforced by server RLS
+};
+window.irLinkPreview = text => {
+  if (!S.linkPreviews || !text) return '';
+  const m = String(text).match(/https?:\/\/([^\s/]+)/i);
+  if (!m) return '';
+  return `<span class="link-preview">🔗 ${esc(m[1])}</span>`;
+};
+// read receipts: server read_at (settings-full.sql) + broadcast fallback
+const readIds = new Set(JSON.parse(localStorage.getItem('ir_read_ids') || '[]'));
+window.irWasRead = id => readIds.has(id);
+window.irMarkRead = async messages => {
+  if (!S.readReceipts || typeof currentChat === 'undefined' || !currentChat) return;
+  const unread = (messages || []).filter(m => m.sender_id !== me.id && !m.read_at);
+  if (!unread.length) return;
+  try {
+    await sb.from('messages').update({ read_at: new Date().toISOString() })
+      .in('id', unread.map(m => m.id));
+  } catch {}
+  try {
+    const ch = sb.channel('typing-' + currentChat.id);
+    ch.httpSend('read', { from: me.id, ids: unread.map(m => m.id) }).catch(() => {});
+  } catch {}
+};
+setInterval(() => {
+  // listen for read broadcasts on open chat via typing channel topic reuse
+  if (typeof currentChat === 'undefined' || !currentChat || window.__irReadConv === currentChat.id) return;
+  window.__irReadConv = currentChat.id;
+  sb.channel('read-' + currentChat.id, { config: { broadcast: { self: false } } })
+    .on('broadcast', { event: 'read' }, ({ payload }) => {
+      (payload.ids || []).forEach(id => readIds.add(id));
+      localStorage.setItem('ir_read_ids', JSON.stringify([...readIds].slice(-500)));
+      if (typeof loadMessages === 'function') loadMessages();
+    }).subscribe();
+}, 3000);
+// enter-is-send
+document.addEventListener('keydown', e => {
+  if (e.target && e.target.id === 'messageText' && e.key === 'Enter' && !S.enterIsSend) {
+    e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+  }
+}, true);
+// photo compression by upload quality
+window.irCompressImage = file => new Promise(resolve => {
+  if (!file || !file.type.startsWith('image/') || file.type === 'image/gif') return resolve(file);
+  const img = new Image();
+  const url = URL.createObjectURL(file);
+  img.onload = () => {
+    try {
+      const max = S.uploadQuality === 'high' ? 1920 : 1280;
+      const scale = Math.min(1, max / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob(b => { URL.revokeObjectURL(url); resolve(b || file); },
+        'image/jpeg', S.uploadQuality === 'high' ? 0.9 : 0.72);
+    } catch { URL.revokeObjectURL(url); resolve(file); }
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+  img.src = url;
+});
+// media auto-download / save button / transcript button in messages
+function autoDownloadAllowed() {
+  if (S.autoDownload === 'mobile') return true;
+  if (S.autoDownload === 'never') return false;
+  const conn = navigator.connection || {};
+  if (conn.saveData) return false;
+  return !conn.type || conn.type === 'wifi' || conn.type === 'ethernet' ||
+    /4g|wifi/.test(conn.effectiveType || '');
+}
+const msgObserver = new MutationObserver(() => {
+  document.querySelectorAll('#messages .msg img:not([data-ir])').forEach(img => {
+    img.dataset.ir = '1';
+    if (!autoDownloadAllowed()) {
+      const src = img.src; img.removeAttribute('src');
+      img.alt = 'Photo — tap to load';
+      img.style.cssText = 'min-width:160px;min-height:100px;background:#e5e7eb;cursor:pointer';
+      img.onclick = () => { img.src = src; img.onclick = null; };
+    }
+    if (S.mediaVisibility) {
+      const a = document.createElement('a');
+      a.textContent = '⬇ Save photo';
+      a.href = img.src; a.download = 'ir-call-photo.jpg'; a.target = '_blank';
+      a.className = 'media-save';
+      img.after(a);
+    }
+  });
+  document.querySelectorAll('#messages .msg audio:not([data-ir])').forEach(audio => {
+    audio.dataset.ir = '1';
+    if (!S.voiceTranscripts) return;
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'ghost small'; btn.textContent = 'Transcript';
+    btn.onclick = () => {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) { btn.textContent = 'Transcript not supported in this browser'; return; }
+      btn.textContent = 'Listening… play the voice message';
+      try {
+        const rec = new SR();
+        rec.lang = navigator.language || 'en-US';
+        rec.onresult = e => {
+          const text = [...e.results].map(r => r[0].transcript).join(' ');
+          const p = document.createElement('div');
+          p.className = 'transcript'; p.textContent = '📝 ' + text;
+          btn.after(p); btn.textContent = 'Transcript';
+        };
+        rec.onerror = () => { btn.textContent = 'Could not transcribe this recording'; };
+        rec.onend = () => { if (btn.textContent.startsWith('Listening')) btn.textContent = 'Transcript'; };
+        rec.start();
+        audio.play().catch(() => {});
+      } catch { btn.textContent = 'Could not transcribe this recording'; }
+    };
+    audio.after(btn);
+  });
+});
+const messagesEl = document.getElementById('messages');
+if (messagesEl) msgObserver.observe(messagesEl, { childList: true, subtree: true });
+// live location button in attach row
+(function addLiveBtn() {
+  const rowEl = document.getElementById('attachRow');
+  if (!rowEl || document.getElementById('liveLocationBtn')) return;
+  const b = document.createElement('button');
+  b.id = 'liveLocationBtn'; b.className = 'ghost small'; b.type = 'button';
+  b.textContent = 'Live location';
+  b.onclick = () => { openSettings(); render('liveLocation', true); };
+  rowEl.appendChild(b);
+})();
+// message/group notification tones on new unread
+let lastUnread = 0;
+setInterval(() => {
+  if (typeof conversations === 'undefined' || !conversations.length) return;
+  const total = conversations.reduce((n, c) => n + (c.unread || 0), 0);
+  if (total > lastUnread && lastUnread >= 0 && document.hidden !== undefined) {
+    const groupNew = conversations.some(c => c.type === 'group' && c.unread > 0);
+    if ((S.messageNotif && !groupNew) || (S.groupNotif && groupNew)) {
+      if (S.conversationTones) playTone(S.tone);
+      notify('IR Call', 'New message');
+    }
+  }
+  lastUnread = total;
+}, 4000);
+// ------------------------------------------------------------ PIN lock
+function lockOverlay(onUnlock) {
+  if (document.getElementById('pinLock')) return;
+  const el = document.createElement('div');
+  el.id = 'pinLock';
+  el.innerHTML = `<div class="pin-card">
+    <div class="logo">IR</div><h2>IR Call locked</h2>
+    <p class="muted">Write your 6-digit PIN</p>
+    <input id="pinInput" inputmode="numeric" maxlength="6" type="password" placeholder="••••••">
+    <button id="pinUnlock" class="primary wide" type="button">Unlock</button>
+    <p id="pinMsg" class="error"></p>
+    <button id="pinLogout" class="linkbtn" type="button">Forgot PIN? Log out</button></div>`;
+  document.body.appendChild(el);
+  const tryUnlock = async () => {
+    const pin = document.getElementById('pinInput').value;
+    const hash = await sha256(pin);
+    if (hash === S.appLockHash || hash === S.twoStepHash) {
+      sessionStorage.setItem('ir_unlocked', '1');
+      el.remove(); if (onUnlock) onUnlock();
+    } else document.getElementById('pinMsg').textContent = 'Wrong PIN.';
+  };
+  document.getElementById('pinUnlock').onclick = tryUnlock;
+  document.getElementById('pinInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') tryUnlock();
+  });
+  document.getElementById('pinLogout').onclick = async () => {
+    await sb.auth.signOut(); location.reload();
+  };
+  document.getElementById('pinInput').focus();
+}
+function maybeLock() {
+  if ((S.appLockHash || S.twoStepHash) && !sessionStorage.getItem('ir_unlocked') &&
+      typeof me !== 'undefined' && me) lockOverlay();
+}
+// locked chats: wrap openChat
+const origOpenChat = window.openChat;
+if (typeof origOpenChat === 'function') {
+  window.openChat = (id, opts) => {
+    if (S.lockedChats.includes(id) && !sessionStorage.getItem('ir_unlocked') &&
+        (S.appLockHash || S.twoStepHash)) {
+      lockOverlay(() => origOpenChat(id, opts));
+      return;
+    }
+    return origOpenChat(id, opts);
+  };
+}
+// ------------------------------------------------------------ init
+applyAll();
+const initPoll = setInterval(() => {
+  if (typeof me !== 'undefined' && me) {
+    clearInterval(initPoll);
+    loadRemote();
+    if (S.securityNotif && !sessionStorage.getItem('ir_login_notified')) {
+      sessionStorage.setItem('ir_login_notified', '1');
+      notify('IR Call security', 'You logged in on this device');
+    }
+  }
+}, 800);
+window.__irSettingsSections = Object.keys(SECTIONS);
+})();

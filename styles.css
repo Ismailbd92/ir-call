@@ -248,3 +248,55 @@ body.dark .msg.mine:before{border-top-color:#005c4b;border-left-color:#005c4b}
 body.dark .date-chip,body.dark .typing-bubble{background:#1f2c34;color:#8696a0}
 body.dark .settings-list{border-top-color:#0b141a}
 body.dark .settings-row{border-bottom-color:#222d34}
+
+/* ---------- full settings ---------- */
+.toggle-row{display:flex;align-items:center;gap:14px;padding:14px 0;border-bottom:1px solid #f0f0f0}
+.toggle-row .grow{flex:1;display:flex;flex-direction:column}
+.toggle-row small{color:#6b7280;font-size:13px;margin-top:1px}
+.switch{width:50px;height:30px;border-radius:999px;border:0;background:#cbd5e1;position:relative;flex:none;transition:background .15s}
+.switch:before{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .15s}
+.switch.on{background:#22c55e}
+.switch.on:before{left:23px}
+.choice-row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 14px}
+.choice{border:1px solid #d1d5db;background:#fff;color:#374151;padding:9px 16px;border-radius:999px;font-weight:600}
+.choice.on{background:#0b7a6e;color:#fff;border-color:#0b7a6e}
+.settings-panel h3{margin:18px 0 4px;font-size:16px;color:#0b7a6e}
+.settings-panel textarea{width:100%;padding:12px;border-radius:10px;border:1px solid #d1d5db;font-family:inherit}
+.settings-panel select{max-width:100%}
+.link-preview{display:block;margin-top:6px;background:rgba(0,0,0,.06);border-radius:8px;padding:8px 10px;font-size:13px;color:#0b7a6e}
+.media-save{display:inline-block;margin-top:6px;font-size:13px;color:#0b7a6e;text-decoration:none;font-weight:600}
+.transcript{margin-top:6px;font-size:14px;color:#374151}
+#pinLock{position:fixed;inset:0;z-index:80;background:linear-gradient(180deg,#0b7a6e,#07332e);display:flex;align-items:center;justify-content:center;padding:24px}
+.pin-card{background:#fff;border-radius:20px;padding:28px 22px;width:100%;max-width:360px;text-align:center}
+.pin-card h2{margin:10px 0 2px}
+.pin-card input{text-align:center;font-size:22px;letter-spacing:8px}
+body.reduce-motion *{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+body.high-contrast{color:#000}
+body.high-contrast .muted,body.high-contrast .preview,body.high-contrast .settings-row small,body.high-contrast .toggle-row small{color:#1f2937}
+body.high-contrast .item,body.high-contrast .settings-row{border-bottom:1.5px solid #6b7280}
+body[data-fontsize="small"] .msg{font-size:14px}
+body[data-fontsize="large"] .msg{font-size:18px}
+body.dark{background:#111b21;color:#e9edef}
+body.dark #main,body.dark .list,body.dark .item,body.dark #tabbar,body.dark .settings-row,
+body.dark .settings-panel,body.dark .settings-profile-head,body.dark .group-head,
+body.dark #settingsView,body.dark #groupInfo{background:#111b21;color:#e9edef}
+body.dark #appbar{background:#202c33;color:#e9edef}
+body.dark .appname{color:#25d366}
+body.dark .item,body.dark .settings-row,body.dark .toggle-row{border-bottom-color:#222d34}
+body.dark .settings-list{border-top-color:#0b141a}
+body.dark .msg{background:#202c33;color:#e9edef}
+body.dark .msg.mine{background:#005c4b}
+body.dark .msg:not(.mine):before{border-top-color:#202c33;border-right-color:#202c33}
+body.dark .msg.mine:before{border-top-color:#005c4b;border-left-color:#005c4b}
+body.dark input,body.dark select,body.dark textarea{background:#2a3942;color:#e9edef;border-color:#374045}
+body.dark .searchbar{background:#202c33}
+body.dark .choice{background:#202c33;color:#e9edef;border-color:#374045}
+body.dark .choice.on{background:#00a884;color:#fff}
+body.dark .sicon{background:#202c33!important}
+#viewChat.wall-green{background-color:#d9fdd3;background-image:none}
+#viewChat.wall-blue{background-color:#dbeafe;background-image:none}
+#viewChat.wall-plain{background-color:#f0f2f5;background-image:none}
+body.dark #viewChat{background-color:#0b141a}
+body.dark #viewChat.wall-green{background-color:#0d2818}
+body.dark #viewChat.wall-blue{background-color:#10233b}
+body.dark #viewChat.wall-plain{background-color:#111b21}

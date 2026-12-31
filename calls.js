@@ -7,6 +7,13 @@
 // costs money, so calls on those networks may fail until TURN is approved.
 // Call UI: full-screen overlay for audio and video (WhatsApp/imo style).
 const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+function iceConfig() {
+  // Privacy > Advanced > Protect IP: relay-only hides your IP, but needs a
+  // TURN relay server; without one the call may not connect.
+  if (window.IRSettings && IRSettings.get('protectIp'))
+    return { ...ICE, iceTransportPolicy: 'relay' };
+  return ICE;
+}
 let localStream = null, peers = {}, callVideo = true;
 let pendingInvite = null, inCall = false, callParticipants = [];
 let callNames = {};            // userId -> display name, for tiles/picker
@@ -103,25 +110,85 @@ function stopTimer() {
   $('callTimer').textContent = '00:00';
 }
 
-// Ring sounds: generated WebAudio tones, no audio files.
-// Incoming: two soft beeps. Outgoing: ringback (440+480 Hz, 2s on / 4s off).
-let ringKind = null;
-function primeAudio() {
-  // Browsers only allow sound after a tap; create/resume on user gesture.
+// Ring sounds: generated tones, no audio files. Reliability (Ismail:
+// "কল আসছে সাউন্ড হয়নি" — incoming call, no sound): unlock AudioContext on
+// ANY first gesture and keep it unlocked, loud repeating incoming pattern,
+// HTMLAudio WAV fallback, repeating vibration, and a one-time
+// "Tap to enable sound" banner if the browser blocks autoplay.
+let ringKind = null, ringAudioEl = null, vibrateInt = null, audioUnlocked = false;
+function ringWavUri() {
+  // 2.4s WAV: 880/660Hz beeps, generated in code (no file, no copyright).
+  const rate = 8000, secs = 2.4, n = Math.floor(rate * secs);
+  const buf = new Int16Array(n);
+  for (let i = 0; i < n; i++) {
+    const t = i / rate, seg = t % 1.2;
+    const f = seg < 0.35 ? 880 : seg < 0.7 ? 660 : 0;
+    const env = f ? Math.min(1, (seg % 0.35) * 20, (0.35 - (seg % 0.35)) * 20) : 0;
+    buf[i] = f ? Math.round(Math.sin(2 * Math.PI * f * t) * 0.85 * env * 32767) : 0;
+  }
+  const bytes = new Uint8Array(44 + n * 2), dv = new DataView(bytes.buffer);
+  const wstr = (o, t) => { for (let i = 0; i < t.length; i++) bytes[o + i] = t.charCodeAt(i); };
+  wstr(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); wstr(8, 'WAVEfmt ');
+  dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+  dv.setUint32(24, rate, true); dv.setUint32(28, rate * 2, true);
+  dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+  wstr(36, 'data'); dv.setUint32(40, n * 2, true);
+  buf.forEach((v, i) => dv.setInt16(44 + i * 2, v, true));
+  let bin = '';
+  bytes.forEach(b => { bin += String.fromCharCode(b); });
+  return 'data:audio/wav;base64,' + btoa(bin);
+}
+function soundBanner(show) {
+  let el = document.getElementById('soundBanner');
+  if (!show) { if (el) el.remove(); return; }
+  if (el || localStorage.getItem('ir_sound_banner_done')) return;
+  el = document.createElement('button');
+  el.id = 'soundBanner'; el.type = 'button';
+  el.textContent = '🔔 Tap to enable call sound';
+  el.style.cssText = 'position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));' +
+    'z-index:90;background:#0b7a6e;color:#fff;border:0;border-radius:14px;padding:14px;' +
+    'font-size:16px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.3)';
+  el.onclick = () => {
+    localStorage.setItem('ir_sound_banner_done', '1');
+    primeAudio(true);
+    el.remove();
+  };
+  document.body.appendChild(el);
+}
+function primeAudio(testBeep) {
   try {
     if (!ringCtx) ringCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if (ringCtx.state === 'suspended') ringCtx.resume();
-  } catch {}
+    const done = () => {
+      if (ringCtx.state === 'running') {
+        audioUnlocked = true;
+        soundBanner(false);
+        if (testBeep) tone([880], 0.25, 0.25);
+      }
+    };
+    if (ringCtx.state === 'suspended') {
+      const p = ringCtx.resume();
+      if (p && p.then) p.then(done).catch(() => soundBanner(true));
+      // silent buffer unlocks iOS Safari audio
+      const src = ringCtx.createBufferSource();
+      src.buffer = ringCtx.createBuffer(1, 1, 22050);
+      src.connect(ringCtx.destination); src.start(0);
+    } else done();
+  } catch { soundBanner(true); }
   return ringCtx;
 }
-document.addEventListener('pointerdown', primeAudio, { once: true });
+// Unlock on the first gesture anywhere (login tap, any tap/key), keep trying
+// on later gestures until running — never {once:true} only.
+['pointerdown', 'touchstart', 'click', 'keydown'].forEach(ev =>
+  document.addEventListener(ev, () => { if (!audioUnlocked) primeAudio(); },
+    { capture: true, passive: true }));
+setTimeout(() => { if (!audioUnlocked) soundBanner(true); }, 2500);
 
 function tone(freqs, dur, vol) {
   if (!ringCtx) return;
   const t0 = ringCtx.currentTime;
   freqs.forEach(f => {
     const o = ringCtx.createOscillator(), g = ringCtx.createGain();
-    o.frequency.value = f;
+    o.frequency.value = f; o.type = 'sine';
     g.gain.setValueAtTime(0.0001, t0);
     g.gain.exponentialRampToValueAtTime(vol, t0 + 0.03);
     g.gain.setValueAtTime(vol, t0 + Math.max(0.03, dur - 0.05));
@@ -135,31 +202,58 @@ function tone(freqs, dur, vol) {
 function startRing(kind) {
   stopRing();
   if (localStorage.getItem('ir_pref_ringtone') === 'off') return;
+  if (window.IRSettings && !IRSettings.get('callNotif')) return;
   ringKind = kind || 'incoming';
   primeAudio();
-  if (!ringCtx) return;
   if (ringKind === 'outgoing') {
-    const ring = () => tone([440, 480], 2, 0.05);
+    const ring = () => tone([440, 480], 2, 0.12);
     ring();
     ringInt = setInterval(ring, 6000);
-  } else {
-    const beep = () => { tone([880], 0.28, 0.1); setTimeout(() => tone([880], 0.28, 0.1), 350); };
-    beep();
-    ringInt = setInterval(beep, 1800);
-    if (navigator.vibrate) navigator.vibrate([400, 200, 400, 200, 400, 200, 400]);
+    return;
   }
+  // Incoming: loud repeating pattern + HTMLAudio fallback + vibration.
+  const beep = () => {
+    tone([880], 0.35, 0.4);
+    setTimeout(() => tone([660], 0.35, 0.4), 400);
+    setTimeout(() => tone([880], 0.35, 0.4), 800);
+  };
+  beep();
+  ringInt = setInterval(beep, 2400);
+  try {
+    if (!ringAudioEl) {
+      ringAudioEl = new Audio(ringWavUri());
+      ringAudioEl.loop = true;
+      ringAudioEl.preload = 'auto';
+    }
+    ringAudioEl.volume = 1;
+    ringAudioEl.currentTime = 0;
+    const p = ringAudioEl.play();
+    if (p && p.catch) p.catch(() => { if (!audioUnlocked) soundBanner(true); });
+  } catch { if (!audioUnlocked) soundBanner(true); }
+  if (navigator.vibrate) {
+    const buzz = () => navigator.vibrate([500, 250, 500, 250, 500]);
+    buzz();
+    vibrateInt = setInterval(buzz, 2400);
+  }
+  if (!audioUnlocked) soundBanner(true);
 }
 
 function stopRing() {
   clearInterval(ringInt);
   ringInt = null;
+  clearInterval(vibrateInt);
+  vibrateInt = null;
   ringKind = null;
   clearTimeout(ringTimeout);
   ringTimeout = null;
+  if (ringAudioEl) { try { ringAudioEl.pause(); ringAudioEl.currentTime = 0; } catch {} }
   if (navigator.vibrate) navigator.vibrate(0);
   // Keep ringCtx alive (unlocked) for the next call; closing it would
   // require a new user gesture before any sound can play again.
 }
+window.irPrimeAudio = primeAudio;
+window.irStartRing = startRing;
+window.irStopRing = stopRing;
 
 async function getMedia(video) {
   if (localStream) {
@@ -179,7 +273,7 @@ async function getMedia(video) {
 
 function makePeer(userId, label) {
   if (peers[userId]) return peers[userId];
-  const pc = new RTCPeerConnection(ICE);
+  const pc = new RTCPeerConnection(iceConfig());
   peers[userId] = pc;
   localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
   pc.onicecandidate = e => {

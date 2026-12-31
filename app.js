@@ -277,8 +277,9 @@ $('verify').onclick = async () => {
 $('logout').onclick = async () => { await sb.auth.signOut(); location.reload(); };
 
 async function ensureProfile(user) {
-  const cols = 'id,username,display_name,bio,last_seen';
-  const { data } = await sb.from('profiles').select(cols).eq('id', user.id).maybeSingle();
+  let cols = 'id,username,display_name,bio,last_seen,avatar_url,phone,settings';
+  let { data, error: colsErr } = await sb.from('profiles').select(cols).eq('id', user.id).maybeSingle();
+  if (colsErr) { cols = 'id,username,display_name,bio,last_seen'; ({ data } = await sb.from('profiles').select(cols).eq('id', user.id).maybeSingle()); }
   if (data) return { ...data, email: user.email };
   const meta = user.user_metadata || {};
   const phone = meta.phone || phoneOfEmail(user.email);
@@ -366,6 +367,7 @@ function renderMyProfile() {
 
 async function heartbeat() {
   if (!me) return;
+  if (window.IRSettings && IRSettings.get('lastSeen') === 'nobody') return;
   await sb.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', me.id);
 }
 
@@ -485,16 +487,23 @@ async function loadConversations() {
   const ids = (mine || []).map(r => r.conversation_id);
   if (!ids.length) { conversations = []; return; }
   let membersRes = await sb.from('conversation_members')
-    .select('conversation_id, role, joined_at, profiles(id,username,display_name,last_seen)')
+    .select('conversation_id, role, joined_at, profiles(id,username,display_name,bio,last_seen,avatar_url,settings)')
     .in('conversation_id', ids);
-  if (membersRes.error) { // role column not added yet (group-admin.sql)
+  if (membersRes.error) {
+    membersRes = await sb.from('conversation_members')
+      .select('conversation_id, role, joined_at, profiles(id,username,display_name,last_seen)')
+      .in('conversation_id', ids);
+  }
+  if (membersRes.error) {
     membersRes = await sb.from('conversation_members')
       .select('conversation_id, joined_at, profiles(id,username,display_name,last_seen)')
       .in('conversation_id', ids);
   }
-  const [{ data: convs }] = await Promise.all([
-    sb.from('conversations').select('id,type,name,created_by,created_at').in('id', ids)
-  ]);
+  let convRes = await sb.from('conversations')
+    .select('id,type,name,created_by,created_at,disappearing_seconds').in('id', ids);
+  if (convRes.error) convRes = await sb.from('conversations')
+    .select('id,type,name,created_by,created_at').in('id', ids);
+  const convs = convRes.data;
   const members = membersRes.data;
   conversations = (convs || []).map(c => ({
     ...c,
@@ -594,7 +603,8 @@ function renderChats() {
   const sorted = [...conversations].sort((x, y) =>
     (pins.includes(y.id) - pins.includes(x.id)) ||
     new Date(y.lastMessage?.created_at || 0) - new Date(x.lastMessage?.created_at || 0));
-  const rows = sorted.filter(c => !q || chatName(c).toLowerCase().includes(q));
+  const visible = window.irVisibleChats ? irVisibleChats(sorted) : sorted;
+  const rows = visible.filter(c => !q || chatName(c).toLowerCase().includes(q));
   $('chats').innerHTML = rows.map(c => {
     const other = c.type === 'group' ? null
       : (c.memberProfiles || []).find(u => u.id !== me.id);
@@ -629,6 +639,9 @@ window.openDirect = async userId => {
 
 $('createGroup').onclick = async () => {
   const memberIds = [...document.querySelectorAll('.gm:checked')].map(x => x.value);
+  const blockedAdd = memberIds.map(id => friends.find(f => f.id === id))
+    .find(f => f && f.settings && f.settings.groupsAdd === 'nobody');
+  if (blockedAdd) return showError(new Error(nameOf(blockedAdd) + ' does not allow anyone to add them to groups.'));
   const { data, error } = await sb.rpc('create_group_conversation', {
     group_name: $('groupName').value, member_ids: memberIds
   });
@@ -657,8 +670,9 @@ window.openChat = async (id, opts) => {
     const other = currentChat
       ? (currentChat.memberProfiles || []).find(u => u.id !== me.id) : null;
     $('chatStatus').textContent = other
-      ? (isOnline(other) ? 'online'
-        : (other.last_seen ? 'last seen ' + fmtTime(other.last_seen) : 'offline'))
+      ? (window.irPresenceText ? irPresenceText(other)
+        : (isOnline(other) ? 'online'
+        : (other.last_seen ? 'last seen ' + fmtTime(other.last_seen) : 'offline')))
       : '';
   }
   subscribeTyping();
@@ -677,16 +691,23 @@ async function signedUrl(path) {
 
 async function loadMessages() {
   if (!currentChat) return;
-  const { data, error } = await sb.from('messages')
+  let msgRes = await sb.from('messages')
+    .select('id,sender_id,kind,body,media_path,created_at,read_at,expires_at')
+    .eq('conversation_id', currentChat.id)
+    .order('created_at', { ascending: true }).limit(300);
+  if (msgRes.error) msgRes = await sb.from('messages')
     .select('id,sender_id,kind,body,media_path,created_at')
     .eq('conversation_id', currentChat.id)
     .order('created_at', { ascending: true }).limit(300);
+  const { data, error } = msgRes;
   if (error) return showError(error);
+  const liveData = (data || []).filter(m => !m.expires_at || new Date(m.expires_at) > new Date());
+  if (window.irMarkRead) irMarkRead(liveData);
   const names = {};
   (currentChat.memberProfiles || []).forEach(u => names[u.id] = nameOf(u));
   const parts = [];
   let lastDay = '';
-  for (const m of data || []) {
+  for (const m of liveData) {
     const day = new Date(m.created_at).toDateString();
     if (day !== lastDay) {
       lastDay = day;
@@ -697,6 +718,7 @@ async function loadMessages() {
       parts.push(`<div class="date-chip">${esc(label)}</div>`);
     }
     let inner = esc(m.body);
+    if (m.kind === 'text' && window.irLinkPreview) inner += irLinkPreview(m.body);
     if (m.kind === 'sticker') inner = `<span style="font-size:44px">${esc(m.body)}</span>`;
     else if (m.kind === 'image' && m.media_path) {
       const url = await signedUrl(m.media_path);
@@ -709,7 +731,8 @@ async function loadMessages() {
                  target="_blank" rel="noopener" style="color:#0b7a6e">Open location</a>`;
     }
     const showName = currentChat && currentChat.type === 'group' && m.sender_id !== me.id;
-    const ticks = m.sender_id === me.id ? '<span class="ticks">✓✓</span>' : '';
+    const readBlue = m.read_at || (window.irWasRead && irWasRead(m.id));
+    const ticks = m.sender_id === me.id ? `<span class="ticks" ${readBlue && (!window.IRSettings || IRSettings.get('readReceipts')) ? 'style="color:#53bdeb"' : ''}>✓✓</span>` : '';
     parts.push(`<div class="msg ${m.sender_id === me.id ? 'mine' : ''}">
       ${showName ? `<small>${esc(names[m.sender_id] || '')}</small>` : ''}${inner}
       <span class="mtime">${fmtTime(m.created_at)}${ticks}</span></div>`);
@@ -729,10 +752,14 @@ async function sendMessage(kind, body, mediaPath) {
     return loadChannelPosts();
   }
   if (!currentChat) throw new Error('Pick a chat first.');
-  const { error } = await sb.from('messages').insert({
+  const row = {
     conversation_id: currentChat.id, sender_id: me.id,
     kind, body, media_path: mediaPath || null
-  });
+  };
+  const timerSec = window.irTimerFor ? irTimerFor(currentChat) : 0;
+  if (timerSec) row.expires_at = new Date(Date.now() + timerSec * 1000).toISOString();
+  let { error } = await sb.from('messages').insert(row);
+  if (error && row.expires_at) { delete row.expires_at; ({ error } = await sb.from('messages').insert(row)); }
   if (error) throw error;
   await loadMessages();
   refresh();
@@ -772,7 +799,9 @@ $('fileInput').onchange = () => {
   const f = $('fileInput').files[0];
   if (!f) return;
   const ext = (f.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
-  uploadMedia(f, ext || 'jpg', 'image', f.name).catch(showError);
+  (window.irCompressImage ? irCompressImage(f) : Promise.resolve(f))
+    .then(blob => uploadMedia(blob, blob.type === 'image/jpeg' ? 'jpg' : (ext || 'jpg'), 'image', f.name))
+    .catch(showError);
   $('fileInput').value = '';
 };
 
@@ -810,10 +839,16 @@ $('voiceMsgBtn').onclick = async () => {
 async function loadStoriesChannels() {
   if (!me) return;
   try {
-    const { data: stories } = await sb.from('stories')
+    let storyRes = await sb.from('stories')
+      .select('id,body,created_at, author:profiles!stories_user_id_fkey(id,username,display_name,settings)')
+      .gt('expires_at', new Date().toISOString())
+      .order('created_at', { ascending: false }).limit(50);
+    if (storyRes.error) storyRes = await sb.from('stories')
       .select('id,body,created_at, author:profiles!stories_user_id_fkey(id,username,display_name)')
       .gt('expires_at', new Date().toISOString())
       .order('created_at', { ascending: false }).limit(50);
+    const stories = (storyRes.data || []).filter(st =>
+      !window.irStatusVisible || irStatusVisible(st.author));
     $('stories').innerHTML = (stories || []).map(s => `
       <div class="story" title="${esc(s.body)}">
        <div class="ring">${avatarHtml(nameOf(s.author))}</div>
@@ -955,7 +990,8 @@ function openChatStatusOnly() {
   } else {
     const other = (currentChat.memberProfiles || []).find(u => u.id !== me.id);
     $('chatStatus').textContent = other
-      ? (isOnline(other) ? 'online' : (other.last_seen ? 'last seen ' + fmtTime(other.last_seen) : 'offline')) : '';
+      ? (window.irPresenceText ? irPresenceText(other)
+        : (isOnline(other) ? 'online' : (other.last_seen ? 'last seen ' + fmtTime(other.last_seen) : 'offline'))) : '';
   }
 }
 $('messageText').addEventListener('input', () => {
