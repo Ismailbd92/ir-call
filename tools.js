@@ -25,7 +25,9 @@ window.irCloseTools = closeSheet;
 async function uploadAndSend(blob, ext, kind, label) {
   if (blob.size > 10 * 1024 * 1024) throw new Error('File is too big (max 10 MB).');
   const path = `${me().id}/${Date.now()}-${Math.random().toString(36).slice(2, 9)}.${ext}`;
-  const { error } = await sb().storage.from('media').upload(path, blob, { contentType: blob.type || undefined });
+  const baseType = (blob.type || '').split(';')[0].trim();
+  const contentType = baseType === 'audio/x-m4a' || baseType === 'audio/aac' ? 'audio/mp4' : (baseType || undefined);
+  const { error } = await sb().storage.from('media').upload(path, blob, { contentType });
   if (error) throw new Error('Upload blocked by server file types — run supabase/tools.sql once. (' + error.message + ')');
   try { await window.sendMessage(kind, label, path); }
   catch { await window.sendMessage('text', label, path); } // kind not widened yet
@@ -547,23 +549,63 @@ function voiceBar(html) {
   bar.innerHTML = html; bar.hidden = false;
   return bar;
 }
+function voiceToast(text) {
+  let el = $('voiceToast');
+  if (!el) { el = document.createElement('div'); el.id = 'voiceToast'; document.body.appendChild(el); }
+  el.textContent = text; el.hidden = false;
+  clearTimeout(el._t); el._t = setTimeout(() => { el.hidden = true; }, 4200);
+}
+window.irVoiceToast = voiceToast;
+// Pure tap/hold decision, unit-testable: quick tap locks (tap-to-record),
+// long hold release goes to preview, tap while locked stops to preview.
+window.irVoiceTapDecision = (downAt, upAt, locked) => {
+  if (locked) return 'stop-preview';
+  return (upAt - downAt) < 450 ? 'lock' : 'preview';
+};
+function pickVoiceMime() {
+  if (typeof MediaRecorder === 'undefined') return null;
+  const cands = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/ogg', 'audio/aac'];
+  for (const c of cands) { try { if (MediaRecorder.isTypeSupported(c)) return c; } catch {} }
+  return ''; // browser default
+}
+let recStarting = false, recPendingLock = false;
 async function startRecording(locked) {
+  if (rec || recStarting) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+    voiceToast('Voice recording is not supported in this browser.'); return;
+  }
+  recStarting = true; recPendingLock = !!locked;
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const mr = new MediaRecorder(stream);
-    rec = { mr, stream, chunks: [], locked: !!locked, started: Date.now(), pausedAt: 0, blob: null };
-    mr.ondataavailable = e => rec.chunks.push(e.data);
+    const mime = pickVoiceMime();
+    let mr;
+    try { mr = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream); }
+    catch { mr = new MediaRecorder(stream); }
+    rec = { mr, stream, chunks: [], locked: !!locked || recPendingLock, started: Date.now(), pausedAt: 0, blob: null };
+    mr.ondataavailable = e => { if (e.data && e.data.size) rec.chunks.push(e.data); };
+    mr.onerror = () => voiceToast('Recording failed on this phone. Try again.');
     mr.onstop = () => {
       stream.getTracks().forEach(t => t.stop());
       if (!rec) return;
-      const type = mr.mimeType || 'audio/webm';
+      const rawType = (mr.mimeType || mime || 'audio/webm').split(';')[0];
+      const type = rawType === 'audio/x-m4a' || rawType === 'audio/aac' ? 'audio/mp4' : rawType;
       rec.blob = new Blob(rec.chunks, { type });
-      rec.ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';
+      rec.ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : type.includes('mpeg') ? 'mp3' : 'webm';
+      const secs = (Date.now() - rec.started - rec.pausedAt) / 1000;
+      if (!rec.blob.size || secs < 0.4) {
+        rec = null; const b = $('voiceRecBar'); if (b) b.hidden = true;
+        voiceToast('Too short — hold the mic or tap it, speak, then tap send.');
+        return;
+      }
       showPreview();
     };
-    mr.start();
+    mr.start(250);
     showRecording();
-  } catch { alert('Microphone not allowed.'); }
+  } catch (e) {
+    voiceToast(e && e.name === 'NotAllowedError'
+      ? 'Microphone permission is off. Allow microphone for IR Call in phone Settings, then try again.'
+      : 'Microphone could not start: ' + ((e && e.message) || e));
+  } finally { recStarting = false; }
 }
 const recDots = () => '<span class="rec-dots">' + Array.from({length:28},(_,i)=>`<i style="animation-delay:${(i%7)*0.12}s"></i>`).join('') + '</span>';
 const voBtnHtml = () => `<button type="button" id="recVo" class="rec-vo ${viewOnceNext?'on':''}" aria-label="View once" title="View once">1</button>`;
@@ -591,7 +633,7 @@ function showRecording() {
 function showPreview() {
   if (!rec || !rec.blob) return;
   if (rec.autoSend) { const {blob,ext}=rec; rec=null; const b=$('voiceRecBar'); if(b)b.hidden=true;
-    uploadAndSend(blob,ext,'voice',(viewOnceNext?'<span class="ir-ic" data-ic="eye"></span>1|':'')+'Voice message').then(()=>{viewOnceNext=false;}).catch(e=>alert(e.message)); return; }
+    uploadAndSend(blob,ext,'voice',(viewOnceNext?'<span class="ir-ic" data-ic="eye"></span>1|':'')+'Voice message').then(()=>{viewOnceNext=false;}).catch(e=>voiceToast('Voice send failed: '+e.message)); return; }
   const url = URL.createObjectURL(rec.blob);
   const secs = Math.max(1, Math.round((Date.now()-rec.started-rec.pausedAt)/1000));
   const bar = voiceBar(`<audio id="recAudio" src="${url}"></audio>
@@ -609,7 +651,7 @@ function showPreview() {
   $('recDiscard').onclick=()=>{ rec=null; bar.hidden=true; };
   $('recSend').onclick=async()=>{ const {blob,ext}=rec; rec=null; bar.hidden=true;
     try{ await uploadAndSend(blob,ext,'voice',(viewOnceNext?'<span class="ir-ic" data-ic="eye"></span>1|':'')+'Voice message'); viewOnceNext=false; }
-    catch(e){ alert(e.message); } };
+    catch(e){ voiceToast('Voice send failed: '+e.message); } };
 }
 function cancelRecording() {
   if (!rec) return;
@@ -620,29 +662,42 @@ function cancelRecording() {
 }
 function bindVoiceButton() {
   const btn = $('voiceMsgBtn'); if (!btn) return;
-  let startY = 0, startX = 0, holding = false;
+  let startY = 0, startX = 0, holding = false, downAt = 0;
   btn.onclick = e => e.preventDefault();
   btn.addEventListener('pointerdown', e => {
-    if (rec) return;
-    holding = true; startY = e.clientY; startX = e.clientX;
+    e.preventDefault();
+    if (rec && rec.locked) { // tap again while tap-recording -> preview
+      clearInterval(rec.timer); if (rec.mr.state !== 'inactive') rec.mr.stop();
+      return;
+    }
+    if (rec || recStarting) return;
+    holding = true; downAt = Date.now(); startY = e.clientY; startX = e.clientX;
     startRecording(false);
   });
   btn.addEventListener('pointermove', e => {
-    if (!holding || !rec) return;
-    if (startY - e.clientY > 70 && !rec.locked) { rec.locked = true; showRecording(); }
-    if (startX - e.clientX > 90) { holding = false; cancelRecording(); }
+    if (!holding) return;
+    if (startY - e.clientY > 70) { recPendingLock = true; if (rec && !rec.locked) { rec.locked = true; showRecording(); } }
+    if (startX - e.clientX > 90) { holding = false; recPendingLock = false; cancelRecording(); }
   });
   const release = () => {
     if (!holding) return;
     holding = false;
+    const decision = window.irVoiceTapDecision(downAt, Date.now(), false);
+    if (decision === 'lock') {
+      // Tap-to-record: keep recording hands-free until send/trash/mic tap.
+      recPendingLock = true;
+      if (rec) { rec.locked = true; showRecording(); }
+      return;
+    }
     if (rec && !rec.locked && rec.mr.state !== 'inactive') {
-      clearInterval(rec.timer); rec.mr.stop(); // -> preview, not auto-send
+      clearInterval(rec.timer); rec.mr.stop(); // hold release -> preview
+    } else if (!rec && recStarting) {
+      recPendingLock = true; // permission took long; lock when it starts
     }
   };
   btn.addEventListener('pointerup', release);
-  btn.addEventListener('pointercancel', release);
+  btn.addEventListener('pointercancel', () => { holding = false; });
 }
-
 // ------------------------------------------------------------ group voice chat room
 let vc = null;
 window.irVoiceChat = async () => {
