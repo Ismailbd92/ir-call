@@ -968,3 +968,20 @@ body.dark #scrollBottomBtn{background:#233138;color:#aebac1}
 .msg.msg-emoji{background:transparent!important;box-shadow:none;padding:2px 4px}
 .msg.msg-emoji .emoji-big{font-size:56px;line-height:1.15;display:block}
 .msg.msg-emoji .mtime{margin-top:0}
+
+/* v43 phone: opaque single column, no ghosting/overlap in chat */
+@media(max-width:1023px){
+ html,body{height:100dvh;overflow:hidden;background:#fff}
+ #main{display:flex!important;flex-direction:column;height:100dvh;max-width:none;margin:0;background:#fff}
+ .view{flex:1;min-height:0;overflow-y:auto;background:#fff}
+ body.chat-open #appbar,body.chat-open #tabbar,body.chat-open #fabNew,
+ body.chat-open .view,body.chat-open #error,body.chat-open #webEmptyPane{display:none!important}
+ #viewChat{position:fixed!important;inset:0;height:100dvh;z-index:60;
+  background-color:#efeae2;opacity:1;isolation:isolate;overflow:hidden}
+ #chatbar{flex:none;background:#fff;opacity:1}
+ #messages{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;
+  background-color:#efeae2;opacity:1;overscroll-behavior:contain}
+ #inputBar{flex:none;background:#efeae2;opacity:1}
+ body.dark #viewChat,body.dark #messages,body.dark #inputBar{background-color:#0b141a}
+ body.dark #chatbar{background:#1f2c34}
+}
