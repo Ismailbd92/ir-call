@@ -24,14 +24,36 @@ let ringCtx = null, ringInt = null, ringTimeout = null;
 let speakerOn = false; // audio calls start on earpiece
 
 async function signal(to, type, payload, conversationId) {
-  const ch = sb.channel('user-' + to, { config: { private: true } });
-  await ch.httpSend('signal', {
+  const msg = {
     from: me.id,
     fromName: nameOf(me),
     type,
     payload: payload || {},
     conversationId: conversationId || (currentChat ? currentChat.id : null)
-  });
+  };
+  // Direct REST broadcast with the session token first: httpSend on a
+  // never-joined private channel can go out without the user token and
+  // be rejected by the realtime RLS insert policy, which silently ate
+  // call-accept signals (caller never saw the answer).
+  try {
+    const { data } = await sb.auth.getSession();
+    const tok = data && data.session && data.session.access_token;
+    const cfg = window.IRVOICE_CONFIG || {};
+    if (tok && cfg.supabaseUrl) {
+      const r = await fetch(cfg.supabaseUrl + '/realtime/v1/api/broadcast', {
+        method: 'POST',
+        headers: {
+          apikey: cfg.supabasePublishableKey,
+          Authorization: 'Bearer ' + tok,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ messages: [{ topic: 'user-' + to, event: 'signal', private: true, payload: msg }] })
+      });
+      if (r.ok) return;
+    }
+  } catch (e) { /* fall through to httpSend */ }
+  const ch = sb.channel('user-' + to, { config: { private: true } });
+  await ch.httpSend('signal', msg);
 }
 
 window.__irCall={signal:(to,t,pl,c)=>signal(to,t,pl,c),get inCall(){return inCall},end:()=>endCall(true)};
@@ -711,24 +733,36 @@ $('acceptCall').onclick = async () => {
     callParticipants = invite.payload.participants || [invite.from, me.id];
     callNames = invite.payload.names || {};
     callNames[invite.from] = invite.fromName || callNames[invite.from] || 'Friend';
-    await getMedia(callVideo);
     showCallScreen(invite.payload.chatName || invite.fromName || 'Call',
       callVideo, 'Connecting…');
+    // Signal accept FIRST, before mic/camera and chat refresh: if any of
+    // those hung or failed, the caller never learned we answered and the
+    // call died ringing on their side while we sat on "Connecting…".
+    for (const id of callParticipants) {
+      if (id !== me.id) signal(id, 'call-accept', { video: callVideo }, invite.conversationId).catch(() => {});
+    }
+    // Re-send once shortly after, in case the first packet was lost
+    // while the socket was waking up. Duplicate accepts are harmless:
+    // makePeer reuses the existing peer.
+    setTimeout(() => {
+      if (!inCall) return;
+      for (const id of callParticipants) {
+        if (id !== me.id && !peers[id]) signal(id, 'call-accept', { video: callVideo }, invite.conversationId).catch(() => {});
+      }
+    }, 2500);
+    await getMedia(callVideo);
     if (callVideo) videoTile('me', 'You', localStream, true);
     if (invite.conversationId) {
-      await refresh();
-      if (conversations.some(c => c.id === invite.conversationId)) {
-        openChat(invite.conversationId);
-        // Call screen stays full-screen over the chat.
-        showCallScreen(invite.payload.chatName || invite.fromName || 'Call',
-          callVideo, 'Connecting…');
-        if (callVideo) videoTile('me', 'You', localStream, true);
-      }
-    }
-    // Tell everyone already in the call; each of them offers to us,
-    // which builds the full group mesh.
-    for (const id of callParticipants) {
-      if (id !== me.id) await signal(id, 'call-accept', { video: callVideo }, invite.conversationId);
+      try {
+        await refresh();
+        if (conversations.some(c => c.id === invite.conversationId)) {
+          openChat(invite.conversationId);
+          // Call screen stays full-screen over the chat.
+          showCallScreen(invite.payload.chatName || invite.fromName || 'Call',
+            callVideo, 'Connecting…');
+          if (callVideo) videoTile('me', 'You', localStream, true);
+        }
+      } catch (e) { /* chat refresh must not kill an answered call */ }
     }
   } catch (e) {
     inCall = false;
