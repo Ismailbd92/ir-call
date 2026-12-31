@@ -187,11 +187,19 @@ function notify(titleText, text) {
 // ------------------------------------------------------------ navigation
 let stack = [];
 window.openSettings = section => {
-  document.getElementById('settingsView').hidden = false;
+  const view = document.getElementById('settingsView');
+  view.hidden = false;
+  view.style.display = 'flex';
+  view.style.zIndex = '999';
   stack = [];
-  if (section) openSettingsSection(section); else renderHome();
+  try {
+    if (section) openSettingsSection(section); else renderHome();
+  } catch (err) {
+    document.getElementById('settingsTitle').textContent = 'Settings';
+    body().innerHTML = '<div class="settings-panel"><p class="note">Settings could not load fully. Close and reopen the app, then try again.</p></div>';
+  }
 };
-function closeSettings() { document.getElementById('settingsView').hidden = true; stack = []; }
+function closeSettings() { const v=document.getElementById('settingsView'); v.hidden = true; v.style.display='none'; stack = []; }
 document.getElementById('settingsBack').onclick = () => {
   if (!stack.length) { closeSettings(); return; }
   stack.pop();
@@ -225,7 +233,7 @@ function renderHome() {
   ];
   body().innerHTML = `
    <button class="settings-profile-head" type="button" onclick="openSettingsSection('profile')">
-    <span class="status-bubble">${esc(me.bio || "Right now I'm…")}</span>
+    <span class="status-bubble">${esc((me && me.bio) || "Right now I'm…")}</span>
     <span class="avatar big-avatar" style="background:#d7e3e0;color:#8fa8a3">${photo ? `<img src="${esc(photo)}" alt="">` : '<span class="ir-ic" data-ic="contact"></span>'}</span>
     <span class="settings-name">${esc(nameOf(me))} <span class="chev">⌄</span></span>
    </button>

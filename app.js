@@ -122,7 +122,7 @@ function showTab(name, opts) {
   const t = $('appTitle');
   if (t) { t.textContent = name === 'Chats' ? 'IR Call' : name === 'Contacts' ? 'Select contact' : name; t.classList.toggle('wa-title', name !== 'Chats'); }
   setShown($('headerCamera'), name === 'Chats', 'flex');
-  setShown($('headerAvatar'), false);
+  setShown($('headerAvatar'), name === 'Chats', 'flex');
   setShown($('headerSearch'), name !== 'Chats', 'flex');
   setShown($('appBack'), name === 'Contacts', 'flex');
   const sub = $('appSub');
@@ -156,15 +156,24 @@ $('menuBtn').onclick = e => { e.stopPropagation(); $('menuDrop').hidden = !$('me
 document.addEventListener('click', e => {
   if (!$('menuDrop').hidden && !e.target.closest('#menuDrop')) $('menuDrop').hidden = true;
 });
-document.querySelectorAll('#menuDrop button').forEach(b => b.onclick = () => {
+// Delegated (capture) so Settings works even if menu buttons are re-rendered
+// or another handler stops propagation.
+$('menuDrop').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
   $('menuDrop').hidden = true;
-  if (b.dataset.menu === 'logout') $('logout').click();
-  else if (b.dataset.menu === 'Settings') openSettings();
+  if (b.dataset.menu === 'Settings') { e.preventDefault(); openSettings(); }
+  else if (b.dataset.menu === 'logout') $('logout').click();
   else if (b.dataset.menu === 'Channels') { showTab('Updates'); loadStoriesChannels(); }
-  else if (b.dataset.menu === 'group') {
-    openNewGroup();
-  } else showTab(b.dataset.menu);
-});
+  else if (b.dataset.menu === 'group') openNewGroup();
+  else if (b.dataset.menu) showTab(b.dataset.menu);
+}, true);
+// Long-press the IR Call title also opens Settings.
+let titlePress = null;
+const appTitleEl = $('appTitle');
+if (appTitleEl) {
+  appTitleEl.addEventListener('touchstart', () => { titlePress = setTimeout(() => openSettings(), 600); }, { passive: true });
+  ['touchend','touchmove','touchcancel'].forEach(ev => appTitleEl.addEventListener(ev, () => clearTimeout(titlePress), { passive: true }));
+}
 $('headerCamera').onclick = () => openAddStatusSheet();
 $('attachBtn').onclick = () => setShown($('attachRow'), $('attachRow').hidden, 'flex');
 $('chatSearch').addEventListener('input', () => renderChats());

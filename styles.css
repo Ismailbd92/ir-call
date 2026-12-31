@@ -684,3 +684,38 @@ body.dark .contact-head{background:#111b21}body.dark .contact-name{color:#e9edef
 .sw-delete{background:#ea0038;width:96px}
 .chat-row{position:relative;z-index:1;background:#fff;will-change:transform}
 body.dark .swipe-wrap,body.dark .chat-row{background:#111b21}
+
+/* Call screen WhatsApp-style layout (own icons) */
+#callArea{background:#0b141a!important}
+#callTopBar{position:relative;z-index:7;display:flex;align-items:flex-start;gap:8px;padding:calc(14px + env(safe-area-inset-top)) 14px 0;color:#fff}
+.call-top-btn{width:44px;height:44px;border:0;border-radius:50%;background:rgba(255,255,255,.12);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
+.call-top-text{flex:1;text-align:center;min-width:0}
+#callName{font-size:21px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#callStatus{font-size:14.5px;color:#aebac1;margin-top:2px}
+#callTimer{font-size:14px;color:#aebac1}
+#callInfo{flex:1;display:flex;align-items:center;justify-content:center;padding:0!important}
+#callArea.audio-mode #callAvatar{width:150px;height:150px;font-size:64px;border-radius:50%}
+#callArea.video-mode #callInfo{display:none}
+#callPanel{margin:0 12px calc(14px + env(safe-area-inset-bottom));background:#1f2c34;border-radius:26px;padding:16px 10px 12px;display:grid;grid-template-columns:repeat(3,1fr);gap:14px 6px;justify-items:center}
+#callPanel .ctl{display:flex;flex-direction:column;align-items:center;gap:6px;color:#e9edef;font-size:13px}
+#callPanel .ctlbtn{width:56px;height:56px;border-radius:50%;background:#2a3942;color:#fff;border:0;display:flex;align-items:center;justify-content:center;cursor:pointer}
+#callPanel .ctlbtn.active{background:#00a884}
+#callPanel #endCallBtn{background:#ea0038}
+#speakerBtn{order:1}#camBtn{order:2}#muteBtn{order:3}
+.ctl:has(#speakerBtn){order:1}.ctl:has(#camBtn){order:2}.ctl:has(#muteBtn){order:3}
+.ctl-more{order:4}.ctl:has(#screenBtn){order:5}.ctl:has(#endCallBtn){order:6}
+.ctl:has(#addBtn),.ctl:has(#holdBtn),.ctl:has(#flipBtn),.ctl:has(#filterBtn),.ctl:has(#pipBtn),.ctl:has(#outputBtn),.ctl:has(#callLinkBtn){display:none}
+#callMoreSheet{position:absolute;left:12px;right:12px;bottom:calc(196px + env(safe-area-inset-bottom));z-index:9;background:#1f2c34;border-radius:20px;padding:8px;color:#e9edef;box-shadow:0 12px 36px rgba(0,0,0,.5)}
+#callMoreSheet[hidden]{display:none!important}
+.call-more-row{display:flex;align-items:center;gap:14px;width:100%;background:none;border:0;color:#e9edef;font-size:16px;padding:14px 12px;cursor:pointer;text-align:left}
+.call-more-row .grow{flex:1}
+.switch{width:46px;height:26px;border-radius:999px;background:#3b4a54;position:relative;flex:none;transition:.2s}
+.switch span{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.2s}
+.switch.on{background:#00a884}.switch.on span{left:23px}
+#callMoreExtra{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:6px}
+#callMoreExtra .ctl{display:flex!important;flex-direction:column;align-items:center;gap:5px;color:#e9edef;font-size:12px;order:0!important}
+#callMoreExtra .ctlbtn{width:48px;height:48px;border-radius:50%;background:#2a3942;color:#fff;border:0;display:flex;align-items:center;justify-content:center;cursor:pointer}
+#callArea.minimized{inset:auto;right:12px;bottom:calc(92px + env(safe-area-inset-bottom));width:auto;height:auto;border-radius:999px;overflow:visible;background:transparent!important}
+#callArea.minimized #callTopBar,#callArea.minimized #callInfo,#callArea.minimized #callPanel,#callArea.minimized #videoGrid,#callArea.minimized #callMoreSheet{display:none!important}
+#callMini{border:0;border-radius:999px;background:#00a884;color:#fff;font-weight:700;font-size:14px;padding:13px 18px;box-shadow:0 8px 24px rgba(0,0,0,.4);cursor:pointer}
+#callMini[hidden]{display:none!important}

@@ -15,6 +15,7 @@ function iceConfig() {
   return ICE;
 }
 let localStream = null, peers = {}, callVideo = true;
+let noiseCancelOn = localStorage.getItem('ir_noise_cancel') !== '0';
 let pendingInvite = null, inCall = false, callParticipants = [];
 let callNames = {};            // userId -> display name, for tiles/picker
 let callStartedAt = null, callTimerInt = null;
@@ -56,7 +57,7 @@ function showCallScreen(name, video, status) {
   $('callName').textContent = name || 'Call';
   setCallAvatar($('callAvatar'), name);
   $('callStatus').textContent = status || '';
-  $('camBtn').parentElement.style.display = video ? '' : 'none';
+  $('camBtn').parentElement.style.display = '';
   if (video) speakerOn = true; // video calls default to loudspeaker
   updateSpeakerUi();
   area.hidden = false;
@@ -360,7 +361,7 @@ async function getMedia(video) {
     return localStream;
   }
   localStream = await navigator.mediaDevices.getUserMedia({
-    audio: true,
+    audio: { echoCancellation: true, noiseSuppression: noiseCancelOn },
     video: video ? { width: 640, height: 480 } : false
   });
   return localStream;
@@ -508,12 +509,24 @@ $('muteBtn').onclick = () => {
   track.enabled = !track.enabled;
   $('muteBtn').classList.toggle('active', !track.enabled);
 };
-$('camBtn').onclick = () => {
+$('camBtn').onclick = async () => {
   if (!localStream) return;
-  const track = localStream.getVideoTracks()[0];
-  if (!track) return;
+  let track = localStream.getVideoTracks()[0];
+  if (!track) {
+    try {
+      const extra = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+      track = extra.getVideoTracks()[0];
+      localStream.addTrack(track);
+      Object.values(peers).forEach(pc => { try { pc.addTrack(track, localStream); } catch (e) {} });
+      callVideo = true;
+      $('callArea').classList.add('video-mode'); $('callArea').classList.remove('audio-mode');
+      videoTile('me', 'You', localStream, true);
+      $('camBtn').classList.add('active');
+    } catch (e) { alert('Camera could not start.'); }
+    return;
+  }
   track.enabled = !track.enabled;
-  $('camBtn').classList.toggle('active', !track.enabled);
+  $('camBtn').classList.toggle('active', track.enabled);
 };
 function updateSpeakerUi() {
   const btn = $('speakerBtn');
@@ -858,3 +871,40 @@ window.irCheckCallLink = async () => {
 };
 const prevOnEnter = window.irOnEnter;
 window.irOnEnter = () => { if (prevOnEnter) prevOnEnter(); window.irCheckCallLink(); };
+
+// Call screen layout: minimize, add-person, More sheet, message, noise cancel
+(function(){
+  const area=document.getElementById('callArea'); if(!area) return;
+  const mini=document.getElementById('callMini');
+  document.getElementById('callMinBtn').onclick=()=>{
+    document.getElementById('callMiniName').textContent=document.getElementById('callName').textContent;
+    area.classList.add('minimized'); mini.hidden=false;
+  };
+  mini.onclick=()=>{ area.classList.remove('minimized'); mini.hidden=true; };
+  document.getElementById('callAddTopBtn').onclick=()=>document.getElementById('addBtn').click();
+  const sheet=document.getElementById('callMoreSheet');
+  const extra=document.getElementById('callMoreExtra');
+  ['addBtn','holdBtn','flipBtn','filterBtn','pipBtn','outputBtn','callLinkBtn'].forEach(id=>{
+    const b=document.getElementById(id); if(b&&b.parentElement) extra.appendChild(b.parentElement);
+  });
+  document.getElementById('moreCallBtn').onclick=()=>{ sheet.hidden=!sheet.hidden; };
+  document.getElementById('callMsgBtn').onclick=()=>{
+    sheet.hidden=true; area.classList.add('minimized'); mini.hidden=false;
+    document.getElementById('callMiniName').textContent=document.getElementById('callName').textContent;
+    const input=document.getElementById('msgInput')||document.querySelector('#viewChat input, #viewChat textarea');
+    if(input) setTimeout(()=>input.focus(),150);
+  };
+  const noiseBtn=document.getElementById('noiseBtn'), sw=document.getElementById('noiseSwitch');
+  const paint=()=>{ sw.classList.toggle('on',noiseCancelOn); noiseBtn.setAttribute('aria-pressed',String(noiseCancelOn)); };
+  paint();
+  noiseBtn.onclick=async()=>{
+    noiseCancelOn=!noiseCancelOn;
+    localStorage.setItem('ir_noise_cancel',noiseCancelOn?'1':'0'); paint();
+    const track=localStream&&localStream.getAudioTracks()[0];
+    if(track&&track.applyConstraints){
+      try{ await track.applyConstraints({echoCancellation:true,noiseSuppression:noiseCancelOn}); }catch(e){}
+    }
+  };
+  const origHide=hideCallScreen;
+  hideCallScreen=function(){ area.classList.remove('minimized'); mini.hidden=true; sheet.hidden=true; origHide(); };
+})();
