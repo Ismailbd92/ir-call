@@ -116,6 +116,11 @@ function setShown(el, shown, display) {
 }
 function closeChatPane() {
   document.body.classList.remove('chat-open');
+  // Messages seen while the chat was open must not become unread on exit.
+  if (currentChat) {
+    localStorage.setItem('ir_seen_' + currentChat.id, String(Date.now()));
+    currentChat.unread = 0;
+  }
   currentChat = null;
   currentChannel = null;
   setShown($('viewChat'), false);
@@ -598,7 +603,10 @@ async function loadConversations() {
     if (!c) continue;
     if (!c.lastMessage) c.lastMessage = m;
     const seenAt = Number(localStorage.getItem('ir_seen_' + c.id) || 0);
-    if (m.sender_id !== me.id && new Date(m.created_at).getTime() > seenAt &&
+    // Unread = from someone else, not read on server, after last open.
+    // Own messages and already-read messages never count (badge fix).
+    if (m.sender_id !== me.id && !m.read_at &&
+        new Date(m.created_at).getTime() > seenAt &&
         (!currentChat || currentChat.id !== c.id)) c.unread++;
   }
   if (currentChat) {
@@ -1034,9 +1042,12 @@ async function loadMessages() {
       inner = `<span class="ir-ic" data-ic="location"></span> <a href="https://maps.google.com/?q=${encodeURIComponent(m.body || '')}"
                  target="_blank" rel="noopener" style="color:#0b7a6e">Open location</a>`;
     }
+    const emojiOnly = !m.deleted && m.kind === 'text' && !quoteHtml &&
+      /^\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*$/u.test(bodyText.trim());
+    if (emojiOnly) inner = `<span class="emoji-big">${esc(bodyText.trim())}</span>`;
     const showName = currentChat && currentChat.type === 'group' && (currentChat.memberProfiles || []).length > 2 && m.sender_id !== me.id;
     const ticks = tickHtml(currentChat, m);
-    parts.push(`<div class="msg ${m.sender_id === me.id ? 'mine' : ''}" data-mid="${m.id}" data-sender="${m.sender_id}" data-kind="${esc(m.kind)}" data-body="${esc(bodyText)}">
+    parts.push(`<div class="msg ${m.sender_id === me.id ? 'mine' : ''} ${emojiOnly ? 'msg-emoji' : ''}" data-mid="${m.id}" data-sender="${m.sender_id}" data-kind="${esc(m.kind)}" data-body="${esc(bodyText)}">
       ${showName ? `<small>${esc(names[m.sender_id] || '')}</small>` : ''}${quoteHtml}${inner}${m.edited_at && !m.deleted ? ' <span class="edited">(edited)</span>' : ''}
       <span class="mtime">${fmtTime(m.created_at)}${ticks}</span><span class="reactions" data-reactions="${m.id}"></span></div>`);
   }

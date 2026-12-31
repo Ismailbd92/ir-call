@@ -955,3 +955,16 @@ body.dark #scrollBottomBtn{background:#233138;color:#aebac1}
  body.dark #inputBar{background:#1f2c34}
  body.dark .msg-react-btn{background:#233138;color:#aebac1}
 }
+
+/* v42 phone chat: single header, composer above nav/safe area */
+@media(max-width:1023px){
+ body.chat-open #appbar,body.chat-open #tabbar,body.chat-open #fabNew{display:none!important}
+ #viewChat{position:fixed!important;inset:0;height:100dvh;z-index:60}
+ #messages{min-height:0}
+ #inputBar{flex:none;padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+ #emojiPanel,#attachRow,#stickers{flex:none}
+}
+/* single emoji: large, no bubble */
+.msg.msg-emoji{background:transparent!important;box-shadow:none;padding:2px 4px}
+.msg.msg-emoji .emoji-big{font-size:56px;line-height:1.15;display:block}
+.msg.msg-emoji .mtime{margin-top:0}
