@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>IR Call — Chat</title>
 <style>[hidden]{display:none!important}</style>
-<link rel="stylesheet" href="styles.css?v=36">
+<link rel="stylesheet" href="styles.css?v=37">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b7a6e">
 <meta name="mobile-web-app-capable" content="yes">
@@ -88,16 +88,13 @@
     <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
    </button>
    <div id="menuDrop" hidden>
-    <button type="button" data-menu="Profile">Profile</button>
-    <button type="button" data-menu="Settings" onclick="document.getElementById('menuDrop').hidden=true;openSettings()">⚙ Settings</button>
     <button type="button" data-menu="group">New group</button>
-    <button type="button" data-menu="Contacts">Find friends</button>
-    <button type="button" data-menu="Channels">Channels</button>
-    <button type="button" onclick="openRandom()">Random video chat</button>
-    <button type="button" onclick="openLiveHome()">Go live</button>
-    <button type="button" onclick="openProfileShare()">Share profile / QR</button>
-    <button type="button" data-menu="Contacts">Contacts</button>
-    <button type="button" data-menu="logout">Log out</button>
+    <button type="button" data-menu="broadcasts">Broadcast lists</button>
+    <button type="button" data-menu="linkedDevices">Linked devices</button>
+    <button type="button" data-menu="starred">Starred</button>
+    <button type="button" data-menu="readAll">Read all</button>
+    <button type="button" data-menu="events">Events</button>
+    <button type="button" data-menu="Settings">Settings</button>
    </div>
   </header>
 
@@ -526,15 +523,15 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="icons.js?v=36"></script>
-<script src="config.js?v=36"></script>
-<script src="app.js?v=36"></script>
-<script src="calls.js?v=36"></script>
-<script src="settings.js?v=36"></script>
-<script src="features.js?v=36"></script>
-<script src="tools.js?v=36"></script>
+<script src="icons.js?v=37"></script>
+<script src="config.js?v=37"></script>
+<script src="app.js?v=37"></script>
+<script src="calls.js?v=37"></script>
+<script src="settings.js?v=37"></script>
+<script src="features.js?v=37"></script>
+<script src="tools.js?v=37"></script>
 <script>
-if('serviceWorker' in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!swReloaded){swReloaded=true;location.reload();}});window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js?v=36').then(r=>{r.update();if(r.waiting)r.waiting.postMessage({type:'SKIP_WAITING'});r.addEventListener('updatefound',()=>{const w=r.installing;if(w)w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)w.postMessage({type:'SKIP_WAITING'});});});}).catch(()=>{});});}
+if('serviceWorker' in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!swReloaded){swReloaded=true;location.reload();}});window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js?v=37').then(r=>{r.update();if(r.waiting)r.waiting.postMessage({type:'SKIP_WAITING'});r.addEventListener('updatefound',()=>{const w=r.installing;if(w)w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)w.postMessage({type:'SKIP_WAITING'});});});}).catch(()=>{});});}
 </script>
 </body>
 </html>

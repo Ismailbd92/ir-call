@@ -877,17 +877,6 @@ function init() {
   mentionAutocomplete();
   bindVoiceButton();
   bindInputBar();
-  const menu = $('menuDrop');
-  if (menu && !$('starredMenuBtn')) {
-    const b = document.createElement('button');
-    b.type = 'button'; b.id = 'starredMenuBtn'; b.innerHTML = '<span class="ir-ic" data-ic="star"></span> Starred messages';
-    b.onclick = () => { menu.hidden = true; window.irStarredList(); };
-    menu.appendChild(b);
-    const cl = document.createElement('button');
-    cl.type = 'button'; cl.innerHTML = '<span class="ir-ic" data-ic="link"></span> Create call link';
-    cl.onclick = () => { menu.hidden = true; window.irCreateCallLink && irCreateCallLink(); };
-    menu.appendChild(cl);
-  }
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
 else init();

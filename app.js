@@ -153,7 +153,12 @@ document.querySelectorAll('#tabbar .tab').forEach(t =>
   t.onclick = () => showTab(t.dataset.tab));
 $('backBtn').onclick = () => goHome();
 $('fabNew').onclick = () => showTab('Contacts');
-$('menuBtn').onclick = e => { e.stopPropagation(); $('menuDrop').hidden = !$('menuDrop').hidden; };
+$('menuBtn').addEventListener('click', e => {
+  e.stopPropagation();
+  const m = $('menuDrop');
+  m.hidden = !m.hidden;
+  if (!m.hidden) m.style.display = 'block';
+});
 document.addEventListener('click', e => {
   if (!$('menuDrop').hidden && !e.target.closest('#menuDrop')) $('menuDrop').hidden = true;
 });
@@ -162,11 +167,14 @@ document.addEventListener('click', e => {
 $('menuDrop').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   $('menuDrop').hidden = true;
-  if (b.dataset.menu === 'Settings') { e.preventDefault(); openSettings(); }
-  else if (b.dataset.menu === 'logout') $('logout').click();
-  else if (b.dataset.menu === 'Channels') { showTab('Updates'); loadStoriesChannels(); }
-  else if (b.dataset.menu === 'group') openNewGroup();
-  else if (b.dataset.menu) showTab(b.dataset.menu);
+  const act = b.dataset.menu;
+  if (act === 'Settings') { e.preventDefault(); openSettings(); }
+  else if (act === 'group') openNewGroup();
+  else if (act === 'broadcasts') openSettings('broadcasts');
+  else if (act === 'linkedDevices') openSettings('linkedDevices');
+  else if (act === 'events') openSettings('events');
+  else if (act === 'starred') { if (window.irStarredList) irStarredList(); }
+  else if (act === 'readAll') irReadAll();
 }, true);
 // Long-press the IR Call title also opens Settings.
 let titlePress = null;
@@ -689,6 +697,18 @@ function renderChats() {
   if (window.irRenderCommunities) irRenderCommunities();
 }
 
+window.irReadAll = async () => {
+  const now = Date.now();
+  conversations.forEach(c => { c.unread = 0; localStorage.setItem('ir_seen_' + c.id, String(now)); });
+  renderChats();
+  try {
+    const ids = conversations.map(c => c.id);
+    if (ids.length && me) await sb.from('messages')
+      .update({ read_at: new Date().toISOString() })
+      .in('conversation_id', ids).neq('sender_id', me.id).is('read_at', null);
+  } catch {}
+  if (window.irVoiceToast) irVoiceToast('All chats marked as read ✓');
+};
 window.callFriend = async (userId, video) => {
   await openDirect(userId);
   if (window.startCall) window.startCall(video);
