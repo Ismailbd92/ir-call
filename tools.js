@@ -214,7 +214,7 @@ function gifPicker() {
 const PACKS = {
   Smileys: ['😀','😂','😍','😢','😮','😴','🤔','🥳'],
   Love: ['❤️','💕','🌹','😘','💖','🥰'],
-  Islamic: ['🤲','🕌','🌙','<span class="ir-ic" data-ic="star"></span>','📿','☪️'],
+  Islamic: ['🤲','🕌','🌙','⭐','📿','☪️'],
   Animals: ['🐱','🐶','🐰','🐧','🦁','🐼']
 };
 function customStickers() { try { return JSON.parse(localStorage.getItem('ir_custom_stickers') || '[]'); } catch { return []; } }
@@ -333,11 +333,13 @@ function enhanceMessages(msgs) {
   document.querySelectorAll('.msg[data-mid]').forEach(el => {
     const m = byId[el.dataset.mid]; if (!m) return;
     if (del.includes(m.id)) { el.remove(); return; }
-    const body = m.body || '';
+    const rawBody = m.body || '';
+    const body = rawBody.startsWith('↩ ') && rawBody.includes('\n---\n')
+      ? rawBody.slice(rawBody.indexOf('\n---\n') + 5) : rawBody;
     // special encoded bodies
     if (body.startsWith('<span class="ir-ic" data-ic="poll"></span>POLL|')) {
       try {
-        const p = JSON.parse(body.slice(7));
+        const p = JSON.parse(body.slice(body.indexOf('|') + 1));
         el.querySelector('.quote')?.remove();
         el.childNodes.forEach(n => { if (n.nodeType === 3) n.remove(); });
         const box = document.createElement('div');
@@ -351,7 +353,7 @@ function enhanceMessages(msgs) {
       } catch {}
     } else if (body.startsWith('<span class="ir-ic" data-ic="event"></span>EVENT|')) {
       try {
-        const ev = JSON.parse(body.slice(8));
+        const ev = JSON.parse(body.slice(body.indexOf('|') + 1));
         el.childNodes.forEach(n => { if (n.nodeType === 3) n.remove(); });
         const box = document.createElement('div');
         box.className = 'event-box';
@@ -364,18 +366,18 @@ function enhanceMessages(msgs) {
       } catch {}
     } else if (body.startsWith('<span class="ir-ic" data-ic="contact"></span>CONTACT|')) {
       try {
-        const c = JSON.parse(body.slice(10));
+        const c = JSON.parse(body.slice(body.indexOf('|') + 1));
         el.childNodes.forEach(n => { if (n.nodeType === 3) n.remove(); });
         const box = document.createElement('div');
         box.className = 'contact-box';
         box.innerHTML = `<b><span class="ir-ic" data-ic="contact"></span> ${esc(c.name)}</b><br><small>@${esc(c.username)}${c.phone ? ' · +' + esc(c.phone) : ''}</small>
-          <div class="row"><button type="button" class="small primary" onclick="irHandleProfileLink && irHandleProfileLink('?u=${esc(c.username)}')">Message / Add</button></div>`;
+          <div class="row"><button type="button" class="small primary" data-u="${esc(c.username)}" onclick="irHandleProfileLink && irHandleProfileLink('?u=' + encodeURIComponent(this.dataset.u))">Message / Add</button></div>`;
         el.insertBefore(box, el.querySelector('.mtime'));
       } catch {}
     } else if (body.startsWith('<span class="ir-ic" data-ic="gif"></span>GIF|')) {
       el.childNodes.forEach(n => { if (n.nodeType === 3) n.remove(); });
       const s = document.createElement('span');
-      s.className = 'gif-anim'; s.textContent = body.slice(6);
+      s.className = 'gif-anim'; s.textContent = body.slice(body.indexOf('|') + 1);
       el.insertBefore(s, el.querySelector('.mtime'));
     } else if (body.startsWith('<span class="ir-ic" data-ic="doc"></span>DOC|') && m.media_path) {
       const [, name, size] = body.split('|');
@@ -389,7 +391,9 @@ function enhanceMessages(msgs) {
         if (url) window.open(url, '_blank');
       };
       el.insertBefore(box, el.querySelector('.mtime'));
-    } else if (m.kind === 'video' && m.media_path) {
+    } else if (m.kind === 'video' && m.media_path &&
+        !(body.startsWith('<span class="ir-ic" data-ic="eye"></span>1|') &&
+          m.sender_id !== me().id && !localStorage.getItem('ir_vo_seen_' + m.id))) {
       IR().signedUrl(m.media_path).then(url => {
         if (!url || el.querySelector('video')) return;
         const v = document.createElement('video');
@@ -404,8 +408,9 @@ function enhanceMessages(msgs) {
       if (!mine && localStorage.getItem(seenKey)) {
         el.innerHTML = '<i><span class="ir-ic" data-ic="eye"></span> View once — opened</i>';
       } else if (!mine) {
-        const media = el.querySelector('img,video,audio');
+        const media = el.querySelector('.voice-player,img,video,audio');
         if (media) media.style.display = 'none';
+        el.querySelectorAll('img,video,audio').forEach(x => x.style.display = 'none');
         const btn = document.createElement('button');
         btn.type = 'button'; btn.className = 'primary small';
         btn.innerHTML = '<span class="ir-ic" data-ic="eye"></span> View once — tap to open';
@@ -414,6 +419,16 @@ function enhanceMessages(msgs) {
           btn.remove();
           if (media) {
             media.style.display = '';
+            el.querySelectorAll('img,video,audio').forEach(x => x.style.display = '');
+            if (m.kind === 'video' && m.media_path && !el.querySelector('video')) {
+              IR().signedUrl(m.media_path).then(url => {
+                if (!url) return;
+                const v = document.createElement('video');
+                v.controls = true; v.playsInline = true; v.autoplay = true;
+                v.src = url; v.className = 'msg-video';
+                el.insertBefore(v, el.querySelector('.mtime'));
+              });
+            }
             setTimeout(() => { el.innerHTML = '<i><span class="ir-ic" data-ic="eye"></span> View once — opened</i>'; }, 15000);
           }
           alert('View once: it hides after 15 seconds. IR Call cannot stop screenshots.');
@@ -664,8 +679,9 @@ function showPreview() {
 function cancelRecording() {
   if (!rec) return;
   clearInterval(rec.timer);
-  const mr = rec.mr; rec = null;
-  try { mr.onstop = () => {}; mr.stop(); } catch {}
+  const mr = rec.mr, stream = rec.stream; rec = null;
+  try { mr.onstop = () => {}; if (mr.state !== 'inactive') mr.stop(); } catch {}
+  try { stream.getTracks().forEach(tr => tr.stop()); } catch {}
   const bar = $('voiceRecBar'); if (bar) bar.hidden = true;
 }
 function bindVoiceButton() {
@@ -704,7 +720,7 @@ function bindVoiceButton() {
     }
   };
   btn.addEventListener('pointerup', release);
-  btn.addEventListener('pointercancel', () => { holding = false; });
+  btn.addEventListener('pointercancel', release);
 }
 // ------------------------------------------------------------ group voice chat room
 let vc = null;

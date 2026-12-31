@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>IR Call — Chat</title>
 <style>[hidden]{display:none!important}</style>
-<link rel="stylesheet" href="styles.css?v=46">
+<link rel="stylesheet" href="styles.css?v=47">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#ffffff">
 <meta name="mobile-web-app-capable" content="yes">
@@ -138,6 +138,10 @@
 
   <!-- Calls tab -->
   <div id="viewCalls" class="view" hidden>
+   <div class="newchat-rows">
+    <button class="item clickable nc-row" type="button" onclick="openRandom()"><span class="nc-ic"><span class="ir-ic" data-ic="video"></span></span><span class="grow"><span class="name">Random video chat</span><span class="preview" style="display:block">18+ · meet someone new</span></span></button>
+    <button class="item clickable nc-row" type="button" onclick="openLiveHome()"><span class="nc-ic"><span class="ir-ic" data-ic="live"></span></span><span class="grow"><span class="name">Live</span><span class="preview" style="display:block">Go live or watch friends</span></span></button>
+   </div>
    <h2 class="section wa-head">Recent</h2>
    <div id="callHistory" class="list"></div>
    <h2 class="section">Call a friend</h2>
@@ -537,15 +541,15 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="icons.js?v=46"></script>
-<script src="config.js?v=46"></script>
-<script src="app.js?v=46"></script>
-<script src="calls.js?v=46"></script>
-<script src="settings.js?v=46"></script>
-<script src="features.js?v=46"></script>
-<script src="tools.js?v=46"></script>
+<script src="icons.js?v=47"></script>
+<script src="config.js?v=47"></script>
+<script src="app.js?v=47"></script>
+<script src="calls.js?v=47"></script>
+<script src="settings.js?v=47"></script>
+<script src="features.js?v=47"></script>
+<script src="tools.js?v=47"></script>
 <script>
-if('serviceWorker' in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!swReloaded){swReloaded=true;location.reload();}});window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js?v=46').then(r=>{r.update();if(r.waiting)r.waiting.postMessage({type:'SKIP_WAITING'});r.addEventListener('updatefound',()=>{const w=r.installing;if(w)w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)w.postMessage({type:'SKIP_WAITING'});});});}).catch(()=>{});});}
+if('serviceWorker' in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!swReloaded){swReloaded=true;location.reload();}});window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js?v=47').then(r=>{r.update();if(r.waiting)r.waiting.postMessage({type:'SKIP_WAITING'});r.addEventListener('updatefound',()=>{const w=r.installing;if(w)w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)w.postMessage({type:'SKIP_WAITING'});});});}).catch(()=>{});});}
 </script>
 </body>
 </html>

@@ -36,12 +36,15 @@ try {
   const saved = JSON.parse(localStorage.getItem('ir_settings_v1') || '{}');
   S = { ...DEFAULTS, ...saved, business: { ...DEFAULTS.business, ...(saved.business || {}) } };
 } catch {}
-// migrate old prefs
-if (localStorage.getItem('ir_pref_theme')) S.theme = localStorage.getItem('ir_pref_theme');
-if (localStorage.getItem('ir_pref_wallpaper')) S.wallpaper = localStorage.getItem('ir_pref_wallpaper');
-if (localStorage.getItem('ir_pref_ringtone') === 'off') S.callNotif = false;
-if (localStorage.getItem('ir_pref_notify') === 'off') S.messageNotif = false;
-if (localStorage.getItem('ir_pref_lastseen') === 'off') S.lastSeen = 'nobody';
+// migrate old prefs ONCE (never override later choices on every load)
+if (!localStorage.getItem('ir_legacy_migrated_v47')) {
+  localStorage.setItem('ir_legacy_migrated_v47', '1');
+  if (localStorage.getItem('ir_pref_theme')) S.theme = localStorage.getItem('ir_pref_theme');
+  if (localStorage.getItem('ir_pref_wallpaper')) S.wallpaper = localStorage.getItem('ir_pref_wallpaper');
+  if (localStorage.getItem('ir_pref_ringtone') === 'off') S.callNotif = false;
+  if (localStorage.getItem('ir_pref_notify') === 'off') S.messageNotif = false;
+  if (localStorage.getItem('ir_pref_lastseen') === 'off') S.lastSeen = 'nobody';
+}
 // v40: loud bright-marimba defaults for everyone once (re-choosable in
 // Settings > Notifications; every tone/ringtone is louder now).
 if (!localStorage.getItem('ir_loud_sound_v40')) {
@@ -63,13 +66,19 @@ function persist() {
   localStorage.setItem('ir_pref_wallpaper', S.wallpaper);
   localStorage.setItem('ir_pref_ringtone', S.callNotif ? 'on' : 'off');
   localStorage.setItem('ir_pref_notify', S.messageNotif ? 'on' : 'off');
+  localStorage.setItem('ir_pref_lastseen', S.lastSeen === 'nobody' ? 'off' : 'on');
   clearTimeout(syncTimer);
   syncTimer = setTimeout(syncRemote, 600);
 }
 async function syncRemote() {
   if (typeof me === 'undefined' || !me) return;
   try {
-    const { error } = await sb.from('profiles').update({ settings: S }).eq('id', me.id);
+    // Never sync PIN hashes / locked-chat ids: profiles.settings is
+    // readable by other users for privacy checks.
+    const safe = { ...S, parental: { ...(S.parental || {}) } };
+    delete safe.twoStepHash; delete safe.appLockHash; delete safe.lockedChats;
+    delete safe.parental.pinHash;
+    const { error } = await sb.from('profiles').update({ settings: safe }).eq('id', me.id);
     window.__irSettingsSynced = !error;
   } catch { window.__irSettingsSynced = false; }
 }
@@ -79,7 +88,12 @@ async function loadRemote() {
   try {
     const { data, error } = await sb.from('profiles').select('settings').eq('id', me.id).maybeSingle();
     if (!error && data && data.settings && Object.keys(data.settings).length) {
-      S = { ...DEFAULTS, ...data.settings, business: { ...DEFAULTS.business, ...(data.settings.business || {}) } };
+      S = { ...DEFAULTS, ...data.settings,
+        business: { ...DEFAULTS.business, ...(data.settings.business || {}) },
+        parental: { ...DEFAULTS.parental, ...(data.settings.parental || {}),
+          pinHash: (S.parental || {}).pinHash || '' },
+        twoStepHash: S.twoStepHash || '', appLockHash: S.appLockHash || '',
+        lockedChats: S.lockedChats || [] };
       localStorage.setItem('ir_settings_v1', JSON.stringify(S));
       window.__irSettingsSynced = true;
     } else window.__irSettingsSynced = !error;
@@ -409,7 +423,7 @@ SECTIONS.profile = () => {
       const path = `${me.id}/avatar-${Date.now()}.${ext || 'jpg'}`;
       const { error } = await sb.storage.from('media').upload(path, f, { contentType: f.type || undefined });
       if (error) throw error;
-      const url = await signedUrl(path);
+      const url = await signedUrl(path, 31536000);
       localStorage.setItem('ir_my_photo', url);
       const up = await sb.from('profiles').update({ avatar_url: url }).eq('id', me.id);
       if (!up.error) me.avatar_url = url;
@@ -1091,6 +1105,9 @@ SECTIONS.notifications = () => {
       focusOn ? focusOn + ' schedule' + (focusOn > 1 ? 's' : '') + ' on' : 'Off',
       "irOpenSub('focusSchedules')") +
     waHead('Phone notifications') +
+    waCheck('messageNotif', 'Message notifications', 'Alerts for new messages') +
+    waCheck('groupNotif', 'Group notifications', 'Alerts for group messages') +
+    waCheck('callNotif', 'Call notifications', 'Ringtone for incoming calls') +
     '<button id="sNotifyPerm" class="primary wide" type="button">Allow phone notifications</button>' +
     '<button id="sPushOn" class="primary wide" type="button">Turn on push for this phone</button>' +
     '<button id="sPushOff" class="ghost wide" type="button">Turn off push</button>' +
@@ -1436,6 +1453,11 @@ window.irPresenceText = u => {
   return isOnline(u) ? 'online'
     : (u.last_seen ? 'last seen ' + fmtTime(u.last_seen) : 'offline');
 };
+window.irPrivacyVisible = (author, key) => {
+  if (!author || author.id === me.id) return true;
+  const v = otherSettings(author)[key];
+  return v !== 'nobody';
+};
 window.irStatusVisible = author => {
   if (!author || author.id === me.id) return true;
   const v = otherSettings(author).statusPrivacy;
@@ -1507,8 +1529,7 @@ function autoDownloadAllowed() {
   if (S.autoDownload === 'never') return false;
   const conn = navigator.connection || {};
   if (conn.saveData) return false;
-  return !conn.type || conn.type === 'wifi' || conn.type === 'ethernet' ||
-    /4g|wifi/.test(conn.effectiveType || '');
+  return !conn.type || conn.type === 'wifi' || conn.type === 'ethernet';
 }
 const msgObserver = new MutationObserver(() => {
   document.querySelectorAll('#messages .msg img:not([data-ir])').forEach(img => {
@@ -1726,14 +1747,26 @@ SECTIONS.parental = () => {
        <label>Parent PIN (4 digits)<input id="parPin" inputmode="numeric" maxlength="4" placeholder="Set PIN"></label>
        <button id="parSave" class="primary wide" type="button">Save</button>`);
   const upd = patch => { S.parental = { ...(S.parental || {}), ...patch }; persist(); render('parental', false); };
-  document.getElementById('parToggle').onclick = () => upd({ enabled: !p.enabled });
-  document.getElementById('parRandom').onclick = () => upd({ blockRandom: !p.blockRandom });
-  document.getElementById('parLive').onclick = () => upd({ blockLive: !p.blockLive });
+  const guard = async fn => {
+    if (p.pinHash) {
+      const pin = prompt('Enter parent PIN');
+      if (!pin || await sha256(pin) !== p.pinHash) { setMsg('Wrong PIN.'); return; }
+    }
+    fn();
+  };
+  document.getElementById('parToggle').onclick = () => guard(() => upd({ enabled: !p.enabled }));
+  document.getElementById('parRandom').onclick = () => guard(() => upd({ blockRandom: !p.blockRandom }));
+  document.getElementById('parLive').onclick = () => guard(() => upd({ blockLive: !p.blockLive }));
   document.getElementById('parSave').onclick = async () => {
     const pin = document.getElementById('parPin').value.trim();
-    if (pin && !/^\d{4}$/.test(pin)) return setMsg('PIN must be 4 digits.');
-    if (pin) upd({ pinHash: await sha256(pin) });
-    setMsg('Saved.');
+    if (!pin) return setMsg('Type a 4-digit PIN first.');
+    if (!/^\d{4}$/.test(pin)) return setMsg('PIN must be 4 digits.');
+    if (p.pinHash) {
+      const old = prompt('Enter current parent PIN');
+      if (!old || await sha256(old) !== p.pinHash) return setMsg('Wrong PIN.');
+    }
+    upd({ pinHash: await sha256(pin) });
+    setMsg('PIN saved.');
   };
 };
 SECTIONS.appLanguage = () => {

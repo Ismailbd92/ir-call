@@ -1069,3 +1069,11 @@ body.dark #notifPopup{background:#202c33;color:#e9edef}
  font-size:15px;font-weight:600;padding:14px;
  background:linear-gradient(transparent,rgba(0,0,0,.55))}
 #storyViewsBar[hidden]{display:none!important}
+
+/* v47 A-Z fixes */
+#joinableBar[hidden]{display:none!important}
+#callArea.audio-mode #callMoreSheet{bottom:calc(214px + env(safe-area-inset-bottom,0px))}
+#callMoreSheet{max-height:62dvh;overflow-y:auto}
+#addPicker{z-index:12}
+#callArea{z-index:85}
+#incoming{z-index:86}

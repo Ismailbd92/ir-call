@@ -161,6 +161,7 @@ window.irRenderCallHistory = renderCallHistory;
 let replyTo = null; // {id, text}
 window.irReplyPrefix = () => replyTo ? `↩ ${replyTo.text.slice(0, 100)}\n---\n` : '';
 window.irReplyToId = () => replyTo ? replyTo.id : null;
+window.irClearReply = () => clearReply();
 function clearReply() {
   replyTo = null;
   const bar = $('replyBar'); if (bar) bar.hidden = true;
@@ -189,7 +190,7 @@ async function loadReactions(ids) {
   const { data, error } = await sb().from('message_reactions')
     .select('message_id,user_id,emoji').in('message_id', ids);
   if (error) return; // table not ready yet
-  reactionsCache = {};
+  ids.forEach(id => { reactionsCache[id] = []; });
   (data || []).forEach(r => {
     (reactionsCache[r.message_id] = reactionsCache[r.message_id] || []).push(r);
   });
@@ -527,9 +528,9 @@ async function loadLiveComments() {
   if (!live) return;
   const { data } = await sb().from('live_comments')
     .select('body,created_at,author:profiles!live_comments_user_id_fkey(display_name,username)')
-    .eq('live_id', live.id).order('created_at', { ascending: true }).limit(50);
+    .eq('live_id', live.id).order('created_at', { ascending: false }).limit(50);
   const el = $('liveComments');
-  if (el) el.innerHTML = (data || []).map(c =>
+  if (el) el.innerHTML = (data || []).slice().reverse().map(c =>
     `<div class="live-comment"><b>${esc(c.author ? (c.author.display_name || c.author.username) : '')}</b> ${esc(c.body)}</div>`).join('');
   if (el) el.scrollTop = el.scrollHeight;
 }
@@ -539,7 +540,8 @@ async function startLive() {
     const title = $('liveTitle').value.trim() || 'My live';
     const { data, error } = await sb().from('lives')
       .insert({ host_id: me().id, title }).select('id').single();
-    if (error) throw new Error('Live needs the server update (supabase/remaining.sql).');
+    if (error) { stream.getTracks().forEach(t => t.stop());
+      throw new Error('Live needs the server update (supabase/remaining.sql).'); }
     live = { id: data.id, host: true, stream, peers: {} };
     liveStage(title, true);
     $('liveVideo').srcObject = stream;
@@ -985,7 +987,7 @@ window.irCreateCommunity = () => {
       if (f) {
         const path = `${me().id}/community-${Date.now()}.jpg`;
         const up = await sb().storage.from('media').upload(path, f, { contentType: f.type });
-        if (!up.error) photoUrl = await IR().signedUrl(path);
+        if (!up.error) photoUrl = await IR().signedUrl(path, 31536000);
       }
       const groupIds = [...document.querySelectorAll('.comm-g:checked')].map(x => x.value);
       if (annId) groupIds.unshift(annId);
@@ -1098,7 +1100,9 @@ window.irOnTab = name => {
   if (name === 'Communities') window.irRenderCommunities();
   if (name === 'Chats') renderListChips();
 };
+const prevIrOnEnter = window.irOnEnter;
 window.irOnEnter = () => {
+  if (prevIrOnEnter) prevIrOnEnter(); // call-link check from calls.js
   window.irApplyLanguage(window.irLanguage());
   renderCallHistory();
   renderListChips();

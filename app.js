@@ -43,7 +43,7 @@ function tickHtml(conv, m) {
                 : '<span class="ticks" title="Sent">✓</span>';
 }
 window.irTickHtml = tickHtml;
-window.__ir={get me(){return me},get friends(){return friends},get conversations(){return conversations},get currentChat(){return currentChat},get sb(){return sb},esc,nameOf,isOnline,avatarHtml,fmtTime,previewOf,chatName:typeof chatName!=='undefined'?chatName:null,refresh:()=>refresh(),openChat:id=>openChat(id),loadMessages:()=>loadMessages(),signedUrl:p=>signedUrl(p)};
+window.__ir={get me(){return me},get friends(){return friends},get conversations(){return conversations},get currentChat(){return currentChat},get sb(){return sb},esc,nameOf,isOnline,avatarHtml,fmtTime,previewOf,chatName:typeof chatName!=='undefined'?chatName:null,refresh:()=>refresh(),openChat:id=>openChat(id),loadMessages:()=>loadMessages(),signedUrl:(p,s)=>signedUrl(p,s)};
 const AVATAR_COLORS = ['#0b7a6e','#128c7e','#25a244','#6a7ba2','#8e6cc8','#c86a5e','#4a90d9','#b07d2b','#5b8c5a','#946b9e'];
 function avatarHtml(name, online, photo) {
   const n = String(name || '?').trim() || '?';
@@ -57,6 +57,9 @@ function groupPhoto(c) {
     (c ? localStorage.getItem('ir_group_photo_' + c.id) || '' : '');
 }
 function chatPhoto(c) {
+  const other0 = c && c.type !== 'group'
+    ? (c.memberProfiles || []).find(u => me && u.id !== me.id) : null;
+  if (other0 && window.irPrivacyVisible && !irPrivacyVisible(other0, 'photoPrivacy')) return '';
   if (!c) return '';
   if (c.type === 'group') return groupPhoto(c);
   const o = (c.memberProfiles || []).find(u => u.id !== me.id);
@@ -597,7 +600,7 @@ async function loadConversations() {
   const { data: last } = await sb.from('messages')
     .select('id,conversation_id,sender_id,kind,body,created_at,read_at')
     .in('conversation_id', ids)
-    .order('created_at', { ascending: false }).limit(300);
+    .order('created_at', { ascending: false }).limit(1000);
   for (const m of last || []) {
     const c = conversations.find(x => x.id === m.conversation_id);
     if (!c) continue;
@@ -947,6 +950,8 @@ $('createGroup').onclick = async () => {
 
 window.openChat = async (id, opts) => {
   currentChannel = null;
+  if (window.irClearReply) irClearReply();
+  ['attachBtn','cameraBtn','emojiBtn','micBtn'].forEach(i => { const b = $(i); if (b) b.hidden = false; });
   currentChat = conversations.find(c => c.id === id) || null;
   const title = currentChat ? chatName(currentChat) : 'Chat';
   $('chatTitle').textContent = title;
@@ -982,8 +987,9 @@ window.openChat = async (id, opts) => {
   loadMessages();
 };
 
-async function signedUrl(path) {
-  const { data } = await sb.storage.from('media').createSignedUrl(path, 3600);
+async function signedUrl(path, secs) {
+  let { data } = await sb.storage.from('media').createSignedUrl(path, secs || 3600);
+  if (!data && secs) ({ data } = await sb.storage.from('media').createSignedUrl(path, 3600));
   return data ? data.signedUrl : '';
 }
 
@@ -992,12 +998,13 @@ async function loadMessages() {
   let msgRes = await sb.from('messages')
     .select('id,sender_id,kind,body,media_path,created_at,read_at,expires_at,reply_to,edited_at,deleted')
     .eq('conversation_id', currentChat.id)
-    .order('created_at', { ascending: true }).limit(300);
+    .order('created_at', { ascending: false }).limit(300);
   if (msgRes.error) msgRes = await sb.from('messages')
     .select('id,sender_id,kind,body,media_path,created_at')
     .eq('conversation_id', currentChat.id)
-    .order('created_at', { ascending: true }).limit(300);
-  const { data, error } = msgRes;
+    .order('created_at', { ascending: false }).limit(300);
+  const { error } = msgRes;
+  const data = (msgRes.data || []).slice().reverse();
   if (error) return showError(error);
   const clearedAt = Number(localStorage.getItem('ir_cleared_' + currentChat.id) || 0);
   const liveData = (data || []).filter(m => new Date(m.created_at).getTime() > clearedAt && (!m.expires_at || new Date(m.expires_at) > new Date()));
@@ -1058,7 +1065,13 @@ async function loadMessages() {
   if (window.irAfterMessages) irAfterMessages(liveData);
 }
 
+let sendBusy = false;
 async function sendMessage(kind, body, mediaPath) {
+  if (sendBusy) return; sendBusy = true;
+  try { return await sendMessageInner(kind, body, mediaPath); }
+  finally { sendBusy = false; }
+}
+async function sendMessageInner(kind, body, mediaPath) {
   if (currentChannel) {
     if (kind !== 'text') throw new Error('Channels take text posts only for now.');
     const { error } = await sb.from('channel_posts').insert({
@@ -1671,6 +1684,9 @@ window.joinChannel = async id => {
 
 window.openChannel = async (id, opts) => {
   currentChat = null;
+  if (window.irClearReply) irClearReply();
+  // Channel posts are text-only for now: hide media buttons that cannot work.
+  ['attachBtn','cameraBtn','emojiBtn','micBtn'].forEach(i => { const b = $(i); if (b) b.hidden = true; });
   currentChannel = channels.find(c => c.id === id) || { id, name: 'Channel' };
   $('chatTitle').textContent = currentChannel.name;
   $('chatStatus').textContent = 'Channel';
@@ -1689,15 +1705,14 @@ async function loadChannelPosts() {
   if (!currentChannel) return;
   const { data, error } = await sb.from('channel_posts')
     .select('id,body,created_at').eq('channel_id', currentChannel.id)
-    .order('created_at', { ascending: true }).limit(200);
+    .order('created_at', { ascending: false }).limit(200);
   if (error) return showError(error);
-  $('messages').innerHTML = (data || []).map(p =>
+  $('messages').innerHTML = (data || []).slice().reverse().map(p =>
     `<div class="msg"><small>${esc(currentChannel.name)}</small>${esc(p.body)}
      <span class="mtime">${fmtTime(p.created_at)}</span></div>`
   ).join('') || '<p class="empty">No posts yet.</p>';
   $('messages').scrollTop = $('messages').scrollHeight;
-  if (window.irAfterMessages) irAfterMessages(liveData);
-}
+  }
 
 // ---------------------------------------------------------------- realtime
 function subscribeRealtime() {
@@ -1884,7 +1899,7 @@ $('groupPhotoInput').onchange = async () => {
     const { error } = await sb.storage.from('media')
       .upload(path, f, { contentType: f.type || undefined });
     if (error) throw error;
-    const url = await signedUrl(path);
+    const url = await signedUrl(path, 31536000);
     const up = await sb.from('conversations')
       .update({ avatar_url: url }).eq('id', currentChat.id);
     if (up.error) {

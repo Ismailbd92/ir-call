@@ -14,7 +14,7 @@ function iceConfig() {
     return { ...ICE, iceTransportPolicy: 'relay' };
   return ICE;
 }
-let localStream = null, peers = {}, callVideo = true;
+let localStream = null, peers = {}, pendingIce = {}, callVideo = true;
 let noiseCancelOn = localStorage.getItem('ir_noise_cancel') !== '0';
 let pendingInvite = null, inCall = false, callParticipants = [];
 let callNames = {};            // userId -> display name, for tiles/picker
@@ -128,6 +128,7 @@ function stopTimer() {
 // HTMLAudio WAV fallback, repeating vibration, and a one-time
 // "Tap to enable sound" banner if the browser blocks autoplay.
 let ringKind = null, ringAudioEl = null, vibrateInt = null, audioUnlocked = false;
+let ringNodes = [];
 // Built-in ringtone music: own generated melodies, no copyrighted tunes.
 // notes: [frequency Hz, start sec, duration sec]
 const RINGTONES = {
@@ -208,6 +209,7 @@ function ringInput() {
 function playMelody(choice, vol) {
   primeAudio();
   if (!ringCtx) return melodyDuration(choice);
+  if (choice === 'none') return 0;
   const m = RINGTONES[choice] || RINGTONES.brightMarimba;
   const t0 = ringCtx.currentTime + 0.02;
   const out = ringInput();
@@ -224,7 +226,7 @@ function playMelody(choice, vol) {
       g.gain.setValueAtTime(0.0001, t0 + start);
       g.gain.exponentialRampToValueAtTime(Math.max(0.0002, v * gv), t0 + start + (m.type === 'marimba' ? 0.006 : 0.03));
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + start + Math.max(0.08, dur * dv));
-      o.connect(g).connect(out);
+      o.connect(g).connect(out); ringNodes.push(o);
       o.start(t0 + start); o.stop(t0 + start + dur + 0.05);
     });
   });
@@ -326,7 +328,7 @@ function tone(freqs, dur, vol) {
     g.gain.exponentialRampToValueAtTime(vol, t0 + 0.03);
     g.gain.setValueAtTime(vol, t0 + Math.max(0.03, dur - 0.05));
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    o.connect(g).connect(ringInput());
+    o.connect(g).connect(ringInput()); ringNodes.push(o);
     o.start(t0);
     o.stop(t0 + dur + 0.05);
   });
@@ -334,9 +336,9 @@ function tone(freqs, dur, vol) {
 
 function startRing(kind) {
   stopRing();
-  if (localStorage.getItem('ir_pref_ringtone') === 'off') return;
-  if (window.IRSettings && !IRSettings.get('callNotif')) return;
   ringKind = kind || 'incoming';
+  const ringMuted = localStorage.getItem('ir_pref_ringtone') === 'off' ||
+    (window.IRSettings && !IRSettings.get('callNotif'));
   primeAudio();
   const choice = ringtoneChoice();
   if (ringKind === 'outgoing') {
@@ -356,7 +358,7 @@ function startRing(kind) {
   // playing WebAudio + WAV together made a muddy tu-tu beep. WebAudio
   // when unlocked; WAV loop only as fallback when context is blocked.
   const ctxReady = ringCtx && ringCtx.state === 'running';
-  if (choice === 'none') { /* silent ringtone: vibration only */ }
+  if (choice === 'none' || ringMuted) { /* silent ringtone: vibration only */ }
   else if (ctxReady) {
     const play = () => playMelody(choice, 0.95);
     play();
@@ -383,6 +385,8 @@ function startRing(kind) {
 }
 
 function stopRing() {
+  ringNodes.forEach(o => { try { o.stop(); } catch {} });
+  ringNodes = [];
   clearInterval(ringInt);
   ringInt = null;
   clearInterval(vibrateInt);
@@ -425,6 +429,14 @@ function makePeer(userId, label) {
     if (e.candidate) signal(userId, 'ice', e.candidate).catch(() => {});
   };
   pc.ontrack = e => videoTile(userId, label || callNames[userId] || 'Friend', e.streams[0], false);
+  pc.onnegotiationneeded = async () => {
+    try {
+      if (pc.signalingState !== 'stable') return;
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await signal(userId, 'offer', { type: offer.type, sdp: offer.sdp });
+    } catch {}
+  };
   pc.onconnectionstatechange = () => {
     if (pc.connectionState === 'connected') {
       stopRing();
@@ -444,7 +456,9 @@ async function callPeer(userId, label) {
   await signal(userId, 'offer', { type: offer.type, sdp: offer.sdp });
 }
 
+let outgoingTimeout = null;
 async function startCall(video) {
+  if (inCall) return;
   if (!currentChat) return showError(new Error('Pick a chat first.'));
   try {
     callVideo = video;
@@ -465,12 +479,22 @@ async function startCall(video) {
     }
     callLogInfo = { convId: currentChat.id, video: !!video, dir: 'outgoing', logged: false };
     startRing('outgoing');
+    clearTimeout(outgoingTimeout);
+    outgoingTimeout = setTimeout(() => {
+      if (inCall && !Object.keys(peers).length) {
+        $('callStatus').textContent = 'No answer';
+        setTimeout(() => { if (inCall && !Object.keys(peers).length) endCall(true); }, 1200);
+      }
+    }, 45000);
     if (window.irLogCall) irLogCall({dir:'outgoing',video,name:chatName(currentChat),peerId:others[0]&&others[0].id,convId:currentChat.id});
     if (window.irPushNotify) others.forEach(u=>irPushNotify(u.id,'IR Call','Incoming '+(video?'video':'voice')+' call from '+nameOf(me),'call'));
   } catch (e) {
+    const invited = (callParticipants || []).filter(id => me && id !== me.id);
     inCall = false;
+    if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+    invited.forEach(id => signal(id, 'call-end', {}).catch(() => {}));
     hideCallScreen();
-    showError(new Error('Camera/microphone not allowed: ' + e.message));
+    showError(new Error('Call could not start: ' + e.message));
   }
 }
 
@@ -554,6 +578,11 @@ function endCall(notify) {
   callNames = {};
   $('muteBtn').classList.remove('active');
   $('camBtn').classList.remove('active');
+  clearTimeout(outgoingTimeout); pendingIce = {};
+  onHold = false; filterMode = 'none';
+  if (screenStream) { screenStream.getTracks().forEach(t => t.stop()); screenStream = null; }
+  const jb = document.getElementById('joinableBar'); if (jb) jb.hidden = true;
+  ['holdBtn','filterBtn','screenBtn'].forEach(id => { const b = $(id); if (b) b.classList.remove('active'); });
 }
 
 window.startCall = startCall;
@@ -736,8 +765,10 @@ async function handleSignal(s) {
   } else if (s.type === 'call-reaction') { showCallReaction(s.payload.emoji); } else if (s.type === 'call-hold') {
     $('callStatus').textContent = s.payload.on ? label + ' put you on hold ⏸' : 'Voice call';
   } else if (s.type === 'call-link-request') {
+    if (!s.payload.code || s.payload.code !== localStorage.getItem('ir_call_link')) return;
     if (inCall) {
-      addParticipant({ id: s.from, username: '', display_name: label });
+      if (confirm(label + ' wants to join this call. Add them?'))
+        addParticipant({ id: s.from, username: '', display_name: label });
     } else if (confirm(label + ' wants to join your call link. Start call?')) {
       callVideo = !!s.payload.video; inCall = true;
       callParticipants = [me.id, s.from]; callNames = { [s.from]: label };
@@ -768,22 +799,35 @@ async function handleSignal(s) {
     }
     const pc = makePeer(s.from, label);
     await pc.setRemoteDescription(new RTCSessionDescription(s.payload));
+    for (const cand of pendingIce[s.from] || []) { try { await pc.addIceCandidate(new RTCIceCandidate(cand)); } catch {} }
+    delete pendingIce[s.from];
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
     await signal(s.from, 'answer', { type: answer.type, sdp: answer.sdp });
   } else if (s.type === 'answer') {
     const pc = peers[s.from];
-    if (pc) await pc.setRemoteDescription(new RTCSessionDescription(s.payload));
+    if (pc) {
+      await pc.setRemoteDescription(new RTCSessionDescription(s.payload));
+      for (const cand of pendingIce[s.from] || []) { try { await pc.addIceCandidate(new RTCIceCandidate(cand)); } catch {} }
+      delete pendingIce[s.from];
+    }
   } else if (s.type === 'ice') {
     const pc = peers[s.from];
-    if (pc) {
+    if (pc && pc.remoteDescription) {
       try { await pc.addIceCandidate(new RTCIceCandidate(s.payload)); } catch {}
+    } else {
+      (pendingIce[s.from] = pendingIce[s.from] || []).push(s.payload);
     }
   } else if (s.type === 'call-reject') {
-    stopRing();
+    if (!inCall) return;
+    callParticipants = callParticipants.filter(id => id !== s.from);
     $('callStatus').textContent = label + ' declined the call.';
-    if (!Object.keys(peers).length) setTimeout(() => { if (inCall) endCall(false); }, 1600);
+    if (!Object.keys(peers).length && callParticipants.length <= 1) {
+      stopRing();
+      setTimeout(() => { if (inCall && !Object.keys(peers).length) endCall(false); }, 1600);
+    }
   } else if (s.type === 'call-end') {
+    if (!inCall && !(pendingInvite && pendingInvite.from === s.from)) return;
     if (pendingInvite && pendingInvite.from === s.from) {
       // Caller hung up before answer = missed call in history.
       if (window.irLogCall) irLogCall({dir:'incoming',video:!!pendingInvite.payload.video,name:pendingInvite.fromName||label,peerId:s.from,convId:pendingInvite.conversationId,missed:true});
@@ -794,9 +838,11 @@ async function handleSignal(s) {
     if (tile) tile.remove();
     refreshGridMode();
     callParticipants = callParticipants.filter(id => id !== s.from);
-    if (!Object.keys(peers).length) {
+    if (!Object.keys(peers).length && callParticipants.length <= 1) {
       $('callStatus').textContent = 'Call ended';
-      setTimeout(() => endCall(false), 900);
+      setTimeout(() => { if (inCall && !Object.keys(peers).length) endCall(false); }, 900);
+    } else if (!Object.keys(peers).length) {
+      $('callStatus').textContent = label + ' left. Still calling others…';
     } else {
       $('callStatus').textContent = label + ' left the call.';
     }
@@ -994,7 +1040,7 @@ window.irOnEnter = () => { if (prevOnEnter) prevOnEnter(); window.irCheckCallLin
   document.getElementById('callMsgBtn').onclick=()=>{
     sheet.hidden=true; area.classList.add('minimized'); mini.hidden=false;
     document.getElementById('callMiniName').textContent=document.getElementById('callName').textContent;
-    const input=document.getElementById('msgInput')||document.querySelector('#viewChat input, #viewChat textarea');
+    const input=document.getElementById('messageText')||document.querySelector('#viewChat input, #viewChat textarea');
     if(input) setTimeout(()=>input.focus(),150);
   };
   const noiseBtn=document.getElementById('noiseBtn'), sw=document.getElementById('noiseSwitch');
@@ -1013,18 +1059,22 @@ window.irOnEnter = () => { if (prevOnEnter) prevOnEnter(); window.irCheckCallLin
 })();
 
 // Incoming preview / swipe accept / message / reactions / share row
-let incomingPreviewStream=null, incomingVideoOff=false;
+let incomingPreviewStream=null, incomingVideoOff=false, incomingPreviewToken=0;
 async function startIncomingPreview(video){
   incomingVideoOff=false;
   const btn=document.getElementById('incomingVideoOff'), pv=document.getElementById('incomingPreview');
   btn.hidden=!video; btn.textContent='Turn off your video'; pv.hidden=true;
   if(!video) return;
+  const token=++incomingPreviewToken;
   try{
-    incomingPreviewStream=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480},audio:false});
+    const stream=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480},audio:false});
+    if(token!==incomingPreviewToken){ stream.getTracks().forEach(t=>t.stop()); return; }
+    incomingPreviewStream=stream;
     pv.srcObject=incomingPreviewStream; pv.hidden=false;
   }catch(e){}
 }
 function stopIncomingPreview(){
+  incomingPreviewToken++;
   if(incomingPreviewStream){incomingPreviewStream.getTracks().forEach(t=>t.stop());incomingPreviewStream=null;}
   const pv=document.getElementById('incomingPreview'); pv.srcObject=null; pv.hidden=true;
 }
