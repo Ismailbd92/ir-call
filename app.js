@@ -66,30 +66,49 @@ function pushNav(state) {
   history.pushState(state, '');
 }
 history.replaceState({ view: 'Chats', chat: false }, '');
+// Explicit display control, not only the hidden attribute: a stale cached
+// stylesheet (#viewChat{display:flex} without a [hidden] rule) once left the
+// chat pane covering Home with the default "Chat / ?" header, and Back could
+// never hide it. Inline display wins over any cached CSS.
+function setShown(el, shown, display) {
+  el.hidden = !shown;
+  el.style.display = shown ? (display || '') : 'none';
+}
+function closeChatPane() {
+  currentChat = null;
+  currentChannel = null;
+  setShown($('viewChat'), false);
+  setShown($('stickers'), false);
+  setShown($('attachRow'), false);
+}
 function showTab(name, opts) {
   currentTab = name;
-  $('viewChat').hidden = true;
+  closeChatPane();
   for (const v of VIEWS) $('view' + v).hidden = v !== name;
   document.querySelectorAll('#tabbar .tab').forEach(t =>
     t.classList.toggle('active', t.dataset.tab === name));
-  $('fabNew').hidden = name !== 'Chats';
-  $('menuDrop').hidden = true;
+  setShown($('fabNew'), name === 'Chats', 'flex');
+  setShown($('menuDrop'), false);
   if (entered && !(opts && opts.fromPop)) pushNav({ view: name, chat: false });
 }
 window.showTab = showTab;
 window.addEventListener('popstate', e => {
   if (!entered) return;
   const st = e.state || { view: 'Chats', chat: false };
-  if (st.chat && st.chatId) window.openChat(st.chatId, { fromPop: true });
-  else if (st.chat && st.channelId) window.openChannel(st.channelId, { fromPop: true });
-  else showTab(VIEWS.includes(st.view) ? st.view : 'Chats', { fromPop: true });
+  // Hardware/browser back must always land on a tab list, never re-open a
+  // chat (that trapped the user on the chat screen with no way Home).
+  showTab(VIEWS.includes(st.view) ? st.view : 'Chats', { fromPop: true });
 });
+function goHome() {
+  // Back arrow: go straight to the Chats list even if the history stack is
+  // empty or points at a chat entry; do not rely on history.back() alone.
+  showTab('Chats', { fromPop: true });
+  history.replaceState({ view: 'Chats', chat: false }, '');
+}
+window.goHome = goHome;
 document.querySelectorAll('#tabbar .tab').forEach(t =>
   t.onclick = () => showTab(t.dataset.tab));
-$('backBtn').onclick = () => {
-  if (history.state && history.state.chat) history.back();
-  else showTab('Chats');
-};
+$('backBtn').onclick = () => goHome();
 $('fabNew').onclick = () => { showTab('Contacts'); $('searchQ').focus(); };
 $('menuBtn').onclick = e => { e.stopPropagation(); $('menuDrop').hidden = !$('menuDrop').hidden; };
 document.addEventListener('click', e => {
@@ -105,7 +124,7 @@ document.querySelectorAll('#menuDrop button').forEach(b => b.onclick = () => {
   } else showTab(b.dataset.menu);
 });
 $('headerCamera').onclick = () => { showTab('Updates'); $('storyText').focus(); };
-$('attachBtn').onclick = () => { $('attachRow').hidden = !$('attachRow').hidden; };
+$('attachBtn').onclick = () => setShown($('attachRow'), $('attachRow').hidden, 'flex');
 $('chatSearch').addEventListener('input', () => renderChats());
 
 // ------------------------------------------------------------------- auth
@@ -305,8 +324,12 @@ async function enter(user) {
     $('loginError').textContent = e.message;
     return;
   }
-  $('login').hidden = true;
-  $('main').hidden = false;
+  // Every load/login starts on the Chats list: never auto-open a
+  // chat/channel/profile, whatever state the page was restored in.
+  closeChatPane();
+  history.replaceState({ view: 'Chats', chat: false }, '');
+  setShown($('login'), false);
+  setShown($('main'), true, 'flex');
   $('meLabel').textContent = '';
   $('username').value = me.username || '';
   $('displayName').value = me.display_name || '';
@@ -318,6 +341,7 @@ async function enter(user) {
   if (window.initSignaling) window.initSignaling();
   subscribeRealtime();
   await refresh();
+  if (!currentChat && !currentChannel) showTab(currentTab, { fromPop: true });
   loadStoriesChannels();
 }
 
@@ -588,7 +612,9 @@ window.openChat = async (id, opts) => {
     $('chatStatus').textContent = other ? (isOnline(other) ? 'online' : 'offline') : '';
   }
   $('voiceCallBtn').hidden = $('videoCallBtn').hidden = false;
-  $('viewChat').hidden = false;
+  setShown($('stickers'), false);
+  setShown($('attachRow'), false);
+  setShown($('viewChat'), true, 'flex');
   if (!(opts && opts.fromPop)) pushNav({ view: currentTab, chat: true, chatId: id });
   loadMessages();
 };
@@ -668,7 +694,7 @@ const STICKERS = ['😀', '😂', '❤️', '👍', '🙏', '🎉', '😢', '�
 $('stickers').innerHTML = STICKERS.map(s =>
   `<button class="ghost" onclick="sendSticker('${s}')">${s}</button>`).join(' ');
 window.sendSticker = s => sendMessage('sticker', s).catch(showError);
-$('stickerBtn').onclick = () => { $('stickers').hidden = !$('stickers').hidden; };
+$('stickerBtn').onclick = () => setShown($('stickers'), $('stickers').hidden, 'flex');
 
 async function uploadMedia(blob, ext, kind, label) {
   if (blob.size > 10 * 1024 * 1024) throw new Error('File is too big (max 10 MB).');
@@ -789,7 +815,9 @@ window.openChannel = async (id, opts) => {
   $('chatAvatar').outerHTML =
     avatarHtml(currentChannel.name).replace('class="avatar"', 'id="chatAvatar" class="avatar"');
   $('voiceCallBtn').hidden = $('videoCallBtn').hidden = true;
-  $('viewChat').hidden = false;
+  setShown($('stickers'), false);
+  setShown($('attachRow'), false);
+  setShown($('viewChat'), true, 'flex');
   if (!(opts && opts.fromPop)) pushNav({ view: currentTab, chat: true, channelId: id });
   loadChannelPosts();
 };
