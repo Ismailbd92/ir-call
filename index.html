@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>IR Call — Chat</title>
 <style>[hidden]{display:none!important}</style>
-<link rel="stylesheet" href="styles.css?v=38">
+<link rel="stylesheet" href="styles.css?v=39">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#0b7a6e">
+<meta name="theme-color" content="#ffffff">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -523,15 +523,15 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="icons.js?v=38"></script>
-<script src="config.js?v=38"></script>
-<script src="app.js?v=38"></script>
-<script src="calls.js?v=38"></script>
-<script src="settings.js?v=38"></script>
-<script src="features.js?v=38"></script>
-<script src="tools.js?v=38"></script>
+<script src="icons.js?v=39"></script>
+<script src="config.js?v=39"></script>
+<script src="app.js?v=39"></script>
+<script src="calls.js?v=39"></script>
+<script src="settings.js?v=39"></script>
+<script src="features.js?v=39"></script>
+<script src="tools.js?v=39"></script>
 <script>
-if('serviceWorker' in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!swReloaded){swReloaded=true;location.reload();}});window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js?v=38').then(r=>{r.update();if(r.waiting)r.waiting.postMessage({type:'SKIP_WAITING'});r.addEventListener('updatefound',()=>{const w=r.installing;if(w)w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)w.postMessage({type:'SKIP_WAITING'});});});}).catch(()=>{});});}
+if('serviceWorker' in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!swReloaded){swReloaded=true;location.reload();}});window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js?v=39').then(r=>{r.update();if(r.waiting)r.waiting.postMessage({type:'SKIP_WAITING'});r.addEventListener('updatefound',()=>{const w=r.installing;if(w)w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)w.postMessage({type:'SKIP_WAITING'});});});}).catch(()=>{});});}
 </script>
 </body>
 </html>

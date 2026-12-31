@@ -845,3 +845,8 @@ body{font-size:15px}
 .header-avatar{overflow:hidden;width:34px;height:34px}
 #tabbar .tab{font-size:12px}
 .msg{font-size:15px}
+
+/* v39 status bar: never cover phone time/battery */
+#appbar{padding-top:calc(8px + env(safe-area-inset-top,0px))}
+#chatbar,#settingsBar,#groupInfoBar,.overlay-bar{padding-top:calc(8px + env(safe-area-inset-top,0px))}
+body{background:#fff}
