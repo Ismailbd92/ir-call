@@ -32,6 +32,7 @@ async function signal(to, type, payload, conversationId) {
   });
 }
 
+window.__irCall={signal:(to,t,pl,c)=>signal(to,t,pl,c),get inCall(){return inCall},end:()=>endCall(true)};
 window.initSignaling = function () {
   sb.channel('user-' + me.id, { config: { private: true } })
     .on('broadcast', { event: 'signal' }, ({ payload }) => {
@@ -413,6 +414,8 @@ async function startCall(video) {
       });
     }
     startRing('outgoing');
+    if (window.irLogCall) irLogCall({dir:'outgoing',video,name:chatName(currentChat),peerId:others[0]&&others[0].id,convId:currentChat.id});
+    if (window.irPushNotify) others.forEach(u=>irPushNotify(u.id,'IR Call','Incoming '+(video?'video':'voice')+' call from '+nameOf(me),'call'));
   } catch (e) {
     inCall = false;
     hideCallScreen();
@@ -595,6 +598,7 @@ $('acceptCall').onclick = async () => {
 };
 
 $('rejectCall').onclick = async () => {
+  if (window.irCallMissed) irCallMissed();
   stopRing();
   $('incoming').hidden = true;
   if (pendingInvite) await signal(pendingInvite.from, 'call-reject', {}).catch(() => {});
@@ -603,10 +607,12 @@ $('rejectCall').onclick = async () => {
 
 async function handleSignal(s) {
   if (!s || !s.from || s.from === me.id) return;
+  if (window.irExtraSignal && await irExtraSignal(s)) return;
   const label = s.fromName || 'Friend';
   if (s.type === 'call-invite') {
     if (inCall) { await signal(s.from, 'call-reject', {}).catch(() => {}); return; }
     pendingInvite = s;
+    if (window.irLogCall) irLogCall({dir:'incoming',video:!!s.payload.video,name:label,peerId:s.from,convId:s.conversationId});
     setCallAvatar($('incomingAvatar'), label);
     $('incomingText').textContent = label;
     $('incomingSub').textContent =

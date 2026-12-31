@@ -43,6 +43,7 @@ function tickHtml(conv, m) {
                 : '<span class="ticks" title="Sent">✓</span>';
 }
 window.irTickHtml = tickHtml;
+window.__ir={get me(){return me},get friends(){return friends},get conversations(){return conversations},get currentChat(){return currentChat},get sb(){return sb},esc,nameOf,isOnline,avatarHtml,fmtTime,previewOf,chatName:typeof chatName!=='undefined'?chatName:null,refresh:()=>refresh(),openChat:id=>openChat(id),loadMessages:()=>loadMessages(),signedUrl:p=>signedUrl(p)};
 const AVATAR_COLORS = ['#0b7a6e','#128c7e','#25a244','#6a7ba2','#8e6cc8','#c86a5e','#4a90d9','#b07d2b','#5b8c5a','#946b9e'];
 function avatarHtml(name, online, photo) {
   const n = String(name || '?').trim() || '?';
@@ -72,15 +73,19 @@ function fmtTime(ts) {
 }
 function previewOf(m) {
   if (!m) return '';
+  if (m.deleted) return '🚫 This message was deleted';
   if (m.kind === 'image') return '📷 Photo';
+  if (m.kind === 'video') return '🎥 Video';
   if (m.kind === 'voice') return '🎤 Voice message';
+  if (m.kind === 'document' || m.kind === 'file') return '📄 Document';
+  if (m.kind === 'call') return '📞 ' + (m.body || 'Call');
   if (m.kind === 'sticker') return m.body || 'Sticker';
   if (m.kind === 'location') return '📍 Location';
-  return m.body || '';
+  return String(m.body || '').replace(/^↩ [^\n]*\n---\n/, '');
 }
 
 // ------------------------------------------------------------- navigation
-const VIEWS = ['Chats', 'Updates', 'Contacts', 'Calls', 'Profile'];
+const VIEWS = ['Chats', 'Updates', 'Communities', 'Contacts', 'Calls', 'Profile'];
 let currentTab = 'Chats';
 // History-based navigation so the Android hardware back button (WebView
 // canGoBack/goBack) and browser back move inside the app instead of
@@ -114,6 +119,7 @@ function showTab(name, opts) {
   document.querySelectorAll('#tabbar .tab').forEach(t =>
     t.classList.toggle('active', t.dataset.tab === name));
   setShown($('fabNew'), name === 'Chats', 'flex');
+  if (window.irOnTab) irOnTab(name);
   setShown($('menuDrop'), false);
   if (entered && !(opts && opts.fromPop)) pushNav({ view: name, chat: false });
 }
@@ -372,6 +378,7 @@ async function enter(user) {
   await refresh();
   if (!currentChat && !currentChannel) showTab(currentTab, { fromPop: true });
   loadStoriesChannels();
+  if (window.irOnEnter) irOnEnter();
 }
 
 function myPhoto() {
@@ -669,6 +676,7 @@ function renderChats() {
     </div>`;
   }).join('') || `<p class="empty">${q ? 'No chats found.' : 'No chats yet. Tap the green button to start chatting.'}</p>`;
   renderUpdatesGroups();
+  if (window.irRenderCommunities) irRenderCommunities();
 }
 
 window.callFriend = async (userId, video) => {
@@ -739,7 +747,7 @@ async function signedUrl(path) {
 async function loadMessages() {
   if (!currentChat) return;
   let msgRes = await sb.from('messages')
-    .select('id,sender_id,kind,body,media_path,created_at,read_at,expires_at')
+    .select('id,sender_id,kind,body,media_path,created_at,read_at,expires_at,reply_to,edited_at,deleted')
     .eq('conversation_id', currentChat.id)
     .order('created_at', { ascending: true }).limit(300);
   if (msgRes.error) msgRes = await sb.from('messages')
@@ -764,9 +772,13 @@ async function loadMessages() {
         : new Date(m.created_at).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' });
       parts.push(`<div class="date-chip">${esc(label)}</div>`);
     }
-    let inner = esc(m.body);
-    if (m.kind === 'text' && window.irLinkPreview) inner += irLinkPreview(m.body);
-    if (m.kind === 'sticker') inner = `<span style="font-size:44px">${esc(m.body)}</span>`;
+    let bodyText = m.body || '';
+    let quoteHtml = '';
+    const qm = bodyText.match(/^↩ ([^\n]{1,120})\n---\n([\s\S]*)$/);
+    if (qm) { quoteHtml = `<div class="quote">${esc(qm[1])}</div>`; bodyText = qm[2]; }
+    let inner = m.deleted ? '<i class="deleted-msg">🚫 This message was deleted</i>' : esc(bodyText);
+    if (!m.deleted && m.kind === 'text' && window.irLinkPreview) inner += irLinkPreview(bodyText);
+    if (m.kind === 'sticker') inner = `<span style="font-size:44px">${esc(bodyText)}</span>`;
     else if (m.kind === 'image' && m.media_path) {
       const url = await signedUrl(m.media_path);
       inner = url ? `<img src="${esc(url)}" alt="Photo">` : 'Photo';
@@ -779,12 +791,13 @@ async function loadMessages() {
     }
     const showName = currentChat && currentChat.type === 'group' && m.sender_id !== me.id;
     const ticks = tickHtml(currentChat, m);
-    parts.push(`<div class="msg ${m.sender_id === me.id ? 'mine' : ''}">
-      ${showName ? `<small>${esc(names[m.sender_id] || '')}</small>` : ''}${inner}
-      <span class="mtime">${fmtTime(m.created_at)}${ticks}</span></div>`);
+    parts.push(`<div class="msg ${m.sender_id === me.id ? 'mine' : ''}" data-mid="${m.id}" data-sender="${m.sender_id}" data-kind="${esc(m.kind)}" data-body="${esc(bodyText)}">
+      ${showName ? `<small>${esc(names[m.sender_id] || '')}</small>` : ''}${quoteHtml}${inner}${m.edited_at && !m.deleted ? ' <span class="edited">(edited)</span>' : ''}
+      <span class="mtime">${fmtTime(m.created_at)}${ticks}</span><span class="reactions" data-reactions="${m.id}"></span></div>`);
   }
   $('messages').innerHTML = parts.join('');
   $('messages').scrollTop = $('messages').scrollHeight;
+  if (window.irAfterMessages) irAfterMessages(liveData);
 }
 
 async function sendMessage(kind, body, mediaPath) {
@@ -798,15 +811,18 @@ async function sendMessage(kind, body, mediaPath) {
     return loadChannelPosts();
   }
   if (!currentChat) throw new Error('Pick a chat first.');
+  if (kind === 'text' && window.irReplyPrefix) body = irReplyPrefix() + body;
   const row = {
     conversation_id: currentChat.id, sender_id: me.id,
     kind, body, media_path: mediaPath || null
   };
+  if (window.irReplyToId) row.reply_to = irReplyToId();
   const timerSec = window.irTimerFor ? irTimerFor(currentChat) : 0;
   if (timerSec) row.expires_at = new Date(Date.now() + timerSec * 1000).toISOString();
   let { error } = await sb.from('messages').insert(row);
-  if (error && row.expires_at) { delete row.expires_at; ({ error } = await sb.from('messages').insert(row)); }
+  if (error && (row.expires_at || row.reply_to)) { delete row.expires_at; delete row.reply_to; ({ error } = await sb.from('messages').insert(row)); }
   if (error) throw error;
+  if (window.irAfterSend) irAfterSend(kind, body);
   await loadMessages();
   refresh();
 }
@@ -916,7 +932,7 @@ async function loadStoriesChannels() {
       <div class="story" onclick="openStory(${i})" title="${esc(st.body || 'Status')}">
        <div class="ring">${avatarHtml(nameOf(st.author))}</div>
        <span class="sname">${esc(nameOf(st.author))}</span>
-       <span class="stext">${esc(st.body || (st.media_path ? '📷 Photo/video' : ''))}</span>
+       <span class="stext">${esc(String(st.body || '').replace(/^\[\[[^\]]*\]\]/, '') || (st.media_path ? '📷 Photo/video' : ''))}</span>
       </div>`;
     }).join('') + (others.length ? '' : '<p class="empty story-empty">No friend status yet.</p>');
     renderUpdatesGroups();
@@ -942,33 +958,103 @@ async function loadStoriesChannels() {
   } catch (e) { showError(e); }
 }
 
-window.openStoryComposer = () => {
+// ---- Status composer (WhatsApp-like full screen, IR Call own design) ----
+let storyBg = '#0b7a6e', storyFont = 'sans', storyPrivacy = 'friends';
+const STORY_BGS = ['#0b7a6e','#7c3aed','#db2777','#ea580c','#2563eb','#111827','#b45309','#047857','#be123c','#4338ca'];
+const STORY_FONTS = { sans:'system-ui,sans-serif', serif:'Georgia,serif', bold:'system-ui,sans-serif', mono:'ui-monospace,monospace' };
+function storyStylePrefix() {
+  return storyFile ? '' : `[[bg=${storyBg};font=${storyFont}]]`;
+}
+function paintStoryComposer() {
+  const stage = $('storyStage'); if (!stage) return;
+  const text = $('storyText').value;
+  stage.style.background = storyFile ? '#000' : storyBg;
+  const big = $('storyBigText');
+  big.textContent = text || 'Tap to type status';
+  big.style.fontFamily = STORY_FONTS[storyFont];
+  big.style.fontWeight = storyFont === 'bold' ? '800' : '600';
+  big.style.opacity = text ? '1' : '.75';
+  document.querySelectorAll('.story-bg-dot').forEach(d =>
+    d.classList.toggle('sel', d.dataset.bg === storyBg));
+  document.querySelectorAll('.story-font-btn').forEach(d =>
+    d.classList.toggle('sel', d.dataset.font === storyFont));
+  const pv = $('storyPrivacyBtn');
+  if (pv) pv.textContent = '👥 ' + ({friends:'My friends',everyone:'Everyone',nobody:'Only me'}[storyPrivacy] || 'My friends');
+}
+window.openStoryComposer = (mode) => {
   $('storyComposer').hidden = false;
   $('storyMsg').textContent = '';
+  storyPrivacy = (window.IRSettings && IRSettings.get('statusPrivacy')) || 'friends';
+  paintStoryComposer();
+  if (mode === 'camera') $('storyCamera').click();
+  else if (mode === 'gallery') $('storyFile').click();
+  else setTimeout(() => $('storyText').focus(), 60);
 };
-function closeStoryComposer() { $('storyComposer').hidden = true; }
+function closeStoryComposer() {
+  $('storyComposer').hidden = true;
+  const cam = $('storyCamVideo');
+  if (cam && cam.srcObject) { cam.srcObject.getTracks().forEach(t => t.stop()); cam.srcObject = null; cam.hidden = true; }
+}
 $('storyComposerBack').onclick = closeStoryComposer;
 $('channelsBack').onclick = () => { $('channelsView').hidden = true; };
 $('updatesNewGroup').onclick = () => {
-  showTab('Chats');
-  $('groupName').scrollIntoView({ behavior: 'smooth' });
-  $('groupName').focus();
+  showTab('Communities');
 };
+document.querySelectorAll('.story-bg-dot').forEach(d =>
+  d.onclick = () => { storyBg = d.dataset.bg; paintStoryComposer(); });
+document.querySelectorAll('.story-font-btn').forEach(d =>
+  d.onclick = () => { storyFont = d.dataset.font; paintStoryComposer(); });
+$('storyText').addEventListener('input', paintStoryComposer);
+$('storyPrivacyBtn').onclick = () => {
+  storyPrivacy = storyPrivacy === 'friends' ? 'everyone'
+    : storyPrivacy === 'everyone' ? 'nobody' : 'friends';
+  if (window.IRSettings) IRSettings.set('statusPrivacy', storyPrivacy);
+  paintStoryComposer();
+};
+$('storyLiveCam').onclick = async () => {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    const cam = $('storyCamVideo');
+    cam.srcObject = stream; cam.hidden = false;
+    $('storyStage').style.background = '#000';
+    $('storySnap').hidden = false;
+  } catch { $('storyCamera').click(); }
+};
+$('storySnap').onclick = () => {
+  const cam = $('storyCamVideo'); if (!cam.videoWidth) return;
+  const cv = document.createElement('canvas');
+  cv.width = cam.videoWidth; cv.height = cam.videoHeight;
+  cv.getContext('2d').drawImage(cam, 0, 0);
+  cv.toBlob(b => {
+    pickStoryFile(new File([b], 'status.jpg', { type: 'image/jpeg' }));
+    closeStoryCamOnly();
+  }, 'image/jpeg', 0.9);
+};
+function closeStoryCamOnly() {
+  const cam = $('storyCamVideo');
+  if (cam.srcObject) cam.srcObject.getTracks().forEach(t => t.stop());
+  cam.srcObject = null; cam.hidden = true; $('storySnap').hidden = true;
+}
 function pickStoryFile(file) {
   storyFile = file || null;
-  const prev = $('storyPreview');
-  if (!file) { prev.textContent = 'Write something, or add a photo/video'; return; }
+  const prev = $('storyMediaPrev');
+  if (!file) { prev.innerHTML = ''; prev.hidden = true; paintStoryComposer(); return; }
   const url = URL.createObjectURL(file);
+  prev.hidden = false;
   prev.innerHTML = file.type.startsWith('video/')
-    ? `<video src="${url}" controls playsinline style="max-width:100%;border-radius:12px"></video>`
-    : `<img src="${url}" alt="Status preview" style="max-width:100%;border-radius:12px">`;
+    ? `<video src="${url}" controls playsinline></video>`
+    : `<img src="${url}" alt="Status preview">`;
+  $('storyStage').style.background = '#000';
 }
 $('storyCamera').onchange = () => pickStoryFile($('storyCamera').files[0]);
 $('storyFile').onchange = () => pickStoryFile($('storyFile').files[0]);
+$('storyClearMedia').onclick = () => {
+  pickStoryFile(null); $('storyCamera').value = ''; $('storyFile').value = '';
+};
 
 $('postStory').onclick = async () => {
-  const body = $('storyText').value.trim();
-  if (!body && !storyFile) {
+  const caption = $('storyText').value.trim();
+  if (!caption && !storyFile) {
     $('storyMsg').textContent = 'Write something or add a photo/video first.';
     return;
   }
@@ -983,8 +1069,9 @@ $('postStory').onclick = async () => {
         .upload(mediaPath, storyFile, { contentType: storyFile.type || undefined });
       if (error) throw error;
     }
+    const body = storyFile ? caption : storyStylePrefix() + caption;
     const { error } = await sb.from('stories')
-      .insert({ user_id: me.id, body: body || '', media_path: mediaPath });
+      .insert({ user_id: me.id, body, media_path: mediaPath });
     if (error) throw error;
     $('storyText').value = '';
     pickStoryFile(null);
@@ -1012,7 +1099,10 @@ window.openStory = async index => {
   $('storyReply').placeholder = st.user_id === me.id
     ? 'Your status' : 'Reply to ' + nameOf(st.author) + '…';
   $('storyReplyBar').style.display = st.user_id === me.id ? 'none' : 'flex';
-  let inner = st.body ? `<div class="story-text">${esc(st.body)}</div>` : '';
+  let stBody = st.body || '', stStyle = '';
+  const sm = stBody.match(/^\[\[bg=([^;\]]+);font=(\w+)\]\]([\s\S]*)$/);
+  if (sm) { stBody = sm[3]; stStyle = ` style="background:${esc(sm[1])};font-family:${{sans:'system-ui',serif:'Georgia,serif',bold:'system-ui',mono:'monospace'}[sm[2]] || 'system-ui'};${sm[2]==='bold'?'font-weight:800':''}"`; }
+  let inner = stBody ? `<div class="story-text"${st.media_path ? '' : stStyle}>${esc(stBody)}</div>` : '';
   if (st.media_path) {
     const url = await signedUrl(st.media_path);
     const isVideo = /\.(mp4|webm|mov|m4v)$/i.test(st.media_path);
@@ -1108,6 +1198,7 @@ async function loadChannelPosts() {
      <span class="mtime">${fmtTime(p.created_at)}</span></div>`
   ).join('') || '<p class="empty">No posts yet.</p>';
   $('messages').scrollTop = $('messages').scrollHeight;
+  if (window.irAfterMessages) irAfterMessages(liveData);
 }
 
 // ---------------------------------------------------------------- realtime

@@ -4,7 +4,7 @@
 // without that column everything still works on this device.
 (function () {
 'use strict';
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 const DEFAULTS = {
   theme: 'light', wallpaper: 'beige', fontSize: 'medium', fontScale: 100,
   reduceAnimation: false, highContrast: false,
@@ -19,6 +19,7 @@ const DEFAULTS = {
   callNotif: true, reactionNotif: true, tone: 'ding',
   ringtone: 'softPiano', outgoingMusic: false,
   autoDownload: 'wifi', uploadQuality: 'standard',
+  appLanguage: 'en', appIcon: 'green', parental: { enabled: false, pinHash: '', blockRandom: true, blockLive: false },
   business: { name: '', category: '', description: '', hours: '' },
   catalog: []
 };
@@ -201,7 +202,16 @@ function renderHome() {
   title('Settings');
   const photo = (typeof myPhoto === 'function') ? myPhoto() : '';
   const rows = [
+    ['subscriptions', '⭐', 'Subscriptions', 'IR Call is free — premium coming soon'],
+    ['linkedDevices', '💻', 'Linked devices', 'This device and web sessions'],
     ['account', '🔑', 'Account', 'Security, email, two-step, delete'],
+    ['lists', '🗂️', 'Lists', 'Custom chat lists'],
+    ['appearance', '🎨', 'Appearance', 'Chat theme, app icon, app theme'],
+    ['broadcasts', '📣', 'Broadcasts', 'Message many friends at once'],
+    ['events', '📅', 'Events', 'Create and share events'],
+    ['parental', '👨‍👩‍👧', 'Parental controls', 'Family safety settings'],
+    ['appLanguage', '🌐', 'App language', 'English, Bengali, Italian'],
+    ['appUpdates', '⬆️', 'App updates', 'Check for the newest IR Call'],
     ['privacy', '🔒', 'Privacy', 'Last seen, photo, blocked, lock'],
     ['chats', '💬', 'Chats', 'Theme, wallpaper, backup, history'],
     ['notifications', '🔔', 'Notifications', 'Message, group and call alerts'],
@@ -214,9 +224,9 @@ function renderHome() {
   ];
   body().innerHTML = `
    <button class="settings-profile-head" type="button" onclick="openSettingsSection('profile')">
-    <span class="avatar" style="background:#0b7a6e">${photo ? `<img src="${esc(photo)}" alt="">` : esc(nameOf(me)[0].toUpperCase())}</span>
+    <span class="avatar big-avatar" style="background:#0b7a6e">${photo ? `<img src="${esc(photo)}" alt="">` : esc(nameOf(me)[0].toUpperCase())}</span>
     <span class="grow" style="flex:1"><b style="font-size:19px">${esc(nameOf(me))}</b>
-    <small style="display:block;color:#6b7280">${esc(me.bio || 'Tap to edit profile')}</small></span>
+    <small style="display:block;color:#6b7280">${esc(me.bio || 'Tap to edit profile')}</small><span class="status-bubble">💭 ${esc(me.bio || 'Add status')}</span></span>
     <span class="chev">›</span></button>
    <div class="settings-list">
     ${rows.map(r => row(r[1], r[2], r[3], `openSettingsSection('${r[0]}')`)).join('')}
@@ -870,8 +880,24 @@ SECTIONS.notifications = () => {
       'Play your ringtone music while the other person rings, instead of the ring tone') +
     toggle('reactionNotif', 'Reaction notifications', 'Alerts when someone reacts') +
     '<button id="sNotifyPerm" class="primary wide" type="button">Allow phone notifications</button>' +
-    note('Message, group and reaction sounds + musical ringtone work now. Push to a fully closed app needs a notification server — coming soon.'));
+    '<h3>Push notifications</h3>' +
+    '<button id="sPushOn" class="primary wide" type="button">Turn on push for this phone</button>' +
+    '<button id="sPushOff" class="ghost wide" type="button">Turn off push</button>' +
+    note('Push alerts you for messages and calls even when IR Call is closed. Android: works in the installed app/browser. iPhone: add IR Call to the Home Screen first, then turn push on from there.'));
   document.getElementById('sToneTest').onclick = () => playTone(S.tone);
+  document.getElementById('sPushOn').onclick = async () => {
+    try { await window.irEnablePush(); setMsg('Push is ON for this phone.'); }
+    catch (e) { setMsg(e.message); }
+  };
+  document.getElementById('sPushOff').onclick = async () => {
+    try { await window.irDisablePush(); setMsg('Push is off for this phone.'); }
+    catch (e) { setMsg(e.message); }
+  };
+  if (window.irPushState) irPushState().then(st =>
+    setMsg(st === 'on' ? 'Push is ON for this phone.'
+      : st === 'blocked' ? 'Push is blocked in phone settings.'
+      : st === 'unsupported' ? 'Push is not supported here. On iPhone, add IR Call to the Home Screen first.'
+      : 'Push is off. Tap Turn on push.'));
   document.getElementById('sNotifyPerm').onclick = async () => {
     if (!('Notification' in window)) return setMsg('This browser does not support notifications.');
     const r = await Notification.requestPermission();
@@ -1337,6 +1363,186 @@ if (typeof origOpenChat === 'function') {
     return origOpenChat(id, opts);
   };
 }
+
+// ---- v17 sections ----
+SECTIONS.subscriptions = () => {
+  title('Subscriptions');
+  panel(note('⭐ IR Call is <b>free</b> right now — chat, calls, groups, status and live. ' +
+    'A premium plan may come later. Nothing to pay, no card needed.'));
+};
+SECTIONS.linkedDevices = () => {
+  title('Linked devices');
+  const ua = navigator.userAgent;
+  const device = /iPhone/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android phone' : 'This browser';
+  panel(`<div class="item"><span class="sicon">📱</span>
+    <span class="grow"><b>${esc(device)} — this device</b>
+    <small style="display:block;color:#6b7280">Active now · ${esc(me.email || '')}</small></span></div>` +
+    note('IR Call works in the browser and the Android app with the same account. ' +
+      'Log in with your phone number + password, email code, or Google on another device to use it there too. ' +
+      'Chats are on the server, so they appear on every device. ' +
+      'To sign out everywhere, change your password in Account → Change password.'));
+};
+SECTIONS.lists = () => {
+  title('Lists');
+  const lists = window.irChatLists ? irChatLists() : [];
+  const chats = (typeof conversations !== 'undefined' ? conversations : []);
+  panel(lists.map(l => `<div class="toggle-row"><span class="grow"><b>${esc(l.name)}</b>
+      <small>${(l.chatIds || []).length} chats</small></span>
+      <button class="small ghost" type="button" onclick="irDeleteList('${l.id}')">Delete</button></div>`).join('')
+    + `<label>New list name<input id="listName" placeholder="Family, Work…"></label>
+       <h3>Add chats</h3>
+       ${chats.map(c => `<label class="check-row"><input type="checkbox" class="list-chat" value="${c.id}"> ${esc(c.type === 'group' ? (c.name || 'Group') : nameOf((c.memberProfiles || []).find(u => u.id !== me.id) || {}))}</label>`).join('') || '<p class="empty">No chats yet.</p>'}
+       <button id="listCreate" class="primary wide" type="button">Create list</button>`
+    + note('Lists appear as filter chips at the top of Chats.'));
+  document.getElementById('listCreate').onclick = () => {
+    const name = document.getElementById('listName').value.trim();
+    if (!name) return setMsg('Write a list name.');
+    const chatIds = [...document.querySelectorAll('.list-chat:checked')].map(x => x.value);
+    const all = window.irChatLists();
+    all.push({ id: 'list-' + Date.now(), name, chatIds });
+    window.irSaveChatLists(all);
+    if (window.irRenderListChips) irRenderListChips();
+    render('lists', false);
+  };
+};
+window.irDeleteList = id => {
+  window.irSaveChatLists(window.irChatLists().filter(l => l.id !== id));
+  if (window.irRenderListChips) irRenderListChips();
+  render('lists', false);
+};
+SECTIONS.appearance = () => {
+  title('Appearance');
+  body().innerHTML = `<div class="settings-list">
+   ${row('💬', 'Chat theme', S.wallpaper, "irOpenSub('wallpaper')")}
+   ${row('🌙', 'App theme', S.theme === 'dark' ? 'Dark' : 'Light', "irOpenSub('theme')")}
+   ${row('🎨', 'App icon', S.appIcon || 'green', "irOpenSub('appIcon')")}
+  </div>`;
+};
+SECTIONS.appIcon = () => {
+  title('App icon');
+  panel(choice('appIcon', 'App icon colour (home-screen icon changes after reinstall)',
+    [['green', 'Green'], ['teal', 'Teal'], ['purple', 'Purple'], ['orange', 'Orange']]) +
+    note('The colour is saved now. Browsers do not let a website change the home-screen icon by itself — remove and re-add IR Call to the home screen after an icon update.'));
+};
+SECTIONS.broadcasts = () => {
+  title('Broadcasts');
+  const fr = (typeof friends !== 'undefined' ? friends : []);
+  panel(note('Send one message to many friends. Each friend gets it as a normal private message — they do not see each other.')
+    + fr.map(f => `<label class="check-row"><input type="checkbox" class="bc-friend" value="${f.id}"> ${esc(nameOf(f))}</label>`).join('')
+    + `<label>Message<input id="bcText" placeholder="Write broadcast message"></label>
+       <button id="bcSend" class="primary wide" type="button">Send broadcast</button>`);
+  document.getElementById('bcSend').onclick = async () => {
+    const ids = [...document.querySelectorAll('.bc-friend:checked')].map(x => x.value);
+    const text = document.getElementById('bcText').value.trim();
+    if (!ids.length || !text) return setMsg('Pick friends and write a message.');
+    let ok = 0;
+    for (const id of ids) {
+      const { data, error } = await sb.rpc('create_direct_conversation', { other_id: id });
+      if (error) continue;
+      const ins = await sb.from('messages').insert({
+        conversation_id: data, sender_id: me.id, kind: 'text', body: text
+      });
+      if (!ins.error) ok++;
+    }
+    setMsg('Broadcast sent to ' + ok + ' friend' + (ok === 1 ? '' : 's') + '.');
+    refresh();
+  };
+};
+function myEvents() {
+  try { return JSON.parse(localStorage.getItem('ir_events') || '[]'); } catch { return []; }
+}
+SECTIONS.events = () => {
+  title('Events');
+  const events = myEvents();
+  const chats = (typeof conversations !== 'undefined' ? conversations : []);
+  panel(events.map((e, i) => `<div class="toggle-row"><span class="grow"><b>📅 ${esc(e.title)}</b>
+      <small>${esc(e.when)} ${esc(e.where || '')}</small></span>
+      <button class="small ghost" type="button" onclick="irDeleteEvent(${i})">Delete</button></div>`).join('')
+    + `<label>Event title<input id="evTitle" placeholder="Birthday, meeting…"></label>
+       <label>Date and time<input id="evWhen" type="datetime-local"></label>
+       <label>Place<input id="evWhere" placeholder="Place (optional)"></label>
+       <label>Send to chat<select id="evChat">
+         <option value="">Just save it</option>
+         ${chats.map(c => `<option value="${c.id}">${esc(c.type === 'group' ? (c.name || 'Group') : nameOf((c.memberProfiles || []).find(u => u.id !== me.id) || {}))}</option>`).join('')}
+       </select></label>
+       <button id="evCreate" class="primary wide" type="button">Create event</button>`);
+  document.getElementById('evCreate').onclick = async () => {
+    const titleText = document.getElementById('evTitle').value.trim();
+    const when = document.getElementById('evWhen').value;
+    if (!titleText || !when) return setMsg('Write a title and pick date/time.');
+    const ev = { title: titleText, when: new Date(when).toLocaleString(),
+      where: document.getElementById('evWhere').value.trim() };
+    const all = myEvents(); all.unshift(ev);
+    localStorage.setItem('ir_events', JSON.stringify(all));
+    const chatId = document.getElementById('evChat').value;
+    if (chatId) {
+      await sb.from('messages').insert({ conversation_id: chatId, sender_id: me.id,
+        kind: 'text', body: `📅 Event: ${ev.title}\n🕐 ${ev.when}${ev.where ? '\n📍 ' + ev.where : ''}` });
+      refresh();
+    }
+    render('events', false);
+  };
+};
+window.irDeleteEvent = i => {
+  const all = myEvents(); all.splice(i, 1);
+  localStorage.setItem('ir_events', JSON.stringify(all));
+  render('events', false);
+};
+SECTIONS.parental = () => {
+  title('Parental controls');
+  const p = S.parental || {};
+  panel(note('Family safety on this phone. A parent sets a PIN; random chat and live can be blocked. ' +
+      'This protects this device only — it cannot control other phones or apps.')
+    + `<div class="toggle-row"><span class="grow"><b>Parental controls</b><small>${p.enabled ? 'On' : 'Off'}</small></span>
+       <button class="small ${p.enabled ? 'primary' : 'ghost'}" type="button" id="parToggle">${p.enabled ? 'On' : 'Off'}</button></div>
+       <div class="toggle-row"><span class="grow"><b>Block random chat (18+)</b></span>
+       <button class="small ${p.blockRandom ? 'primary' : 'ghost'}" type="button" id="parRandom">${p.blockRandom ? 'Blocked' : 'Allowed'}</button></div>
+       <div class="toggle-row"><span class="grow"><b>Block going live</b></span>
+       <button class="small ${p.blockLive ? 'primary' : 'ghost'}" type="button" id="parLive">${p.blockLive ? 'Blocked' : 'Allowed'}</button></div>
+       <label>Parent PIN (4 digits)<input id="parPin" inputmode="numeric" maxlength="4" placeholder="Set PIN"></label>
+       <button id="parSave" class="primary wide" type="button">Save</button>`);
+  const upd = patch => { S.parental = { ...(S.parental || {}), ...patch }; persist(); render('parental', false); };
+  document.getElementById('parToggle').onclick = () => upd({ enabled: !p.enabled });
+  document.getElementById('parRandom').onclick = () => upd({ blockRandom: !p.blockRandom });
+  document.getElementById('parLive').onclick = () => upd({ blockLive: !p.blockLive });
+  document.getElementById('parSave').onclick = async () => {
+    const pin = document.getElementById('parPin').value.trim();
+    if (pin && !/^\d{4}$/.test(pin)) return setMsg('PIN must be 4 digits.');
+    if (pin) upd({ pinHash: await sha256(pin) });
+    setMsg('Saved.');
+  };
+};
+SECTIONS.appLanguage = () => {
+  title('App language');
+  panel(choice('appLanguage', 'Language', [['en', 'English'], ['bn', 'বাংলা (Bengali)'], ['it', 'Italiano']]) +
+    note('Tabs and main labels change now. Chat messages stay in the language they were written.'));
+  const orig = window.irChoice;
+  document.querySelectorAll('[data-choice]').forEach(() => {});
+};
+const _irChoice = window.irChoice;
+window.irChoice = (key, v) => {
+  _irChoice(key, v);
+  if (key === 'appLanguage' && window.irApplyLanguage) irApplyLanguage(v);
+};
+SECTIONS.appUpdates = async () => {
+  title('App updates');
+  panel(note('IR Call version <b>' + APP_VERSION + '</b>') +
+    '<button id="updCheck" class="primary wide" type="button">Check for updates</button>' +
+    note('IR Call updates itself when you close and reopen it. No download needed.'));
+  document.getElementById('updCheck').onclick = async () => {
+    setMsg('Checking…');
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg) await reg.update();
+      const res = await fetch('sw.js?check=' + Date.now(), { cache: 'no-store' });
+      const text = await res.text();
+      const m = text.match(/ir-call-v(\d+)/);
+      setMsg(m ? 'Latest version on server: v' + m[1] + '. Close and reopen IR Call to get it.'
+               : 'You are up to date.');
+    } catch { setMsg('Could not check. Check internet and try again.'); }
+  };
+};
+
 // ------------------------------------------------------------ init
 applyAll();
 const initPoll = setInterval(() => {

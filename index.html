@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>IR Call — Chat</title>
 <style>[hidden]{display:none!important}</style>
-<link rel="stylesheet" href="styles.css?v=16">
+<link rel="stylesheet" href="styles.css?v=17">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b7a6e">
 <meta name="mobile-web-app-capable" content="yes">
@@ -91,6 +91,10 @@
     <button type="button" data-menu="group">New group</button>
     <button type="button" data-menu="Contacts">Find friends</button>
     <button type="button" data-menu="Channels">Channels</button>
+    <button type="button" onclick="openRandom()">Random video chat</button>
+    <button type="button" onclick="openLiveHome()">Go live</button>
+    <button type="button" onclick="openProfileShare()">Share profile / QR</button>
+    <button type="button" data-menu="Contacts">Contacts</button>
     <button type="button" data-menu="logout">Log out</button>
    </div>
   </header>
@@ -101,6 +105,7 @@
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
     <input id="chatSearch" placeholder="Search">
    </div>
+   <div id="listChips" class="chip-row"></div>
    <div id="chats" class="list"></div>
    <h2 class="section">New group</h2>
    <div class="pad">
@@ -110,8 +115,9 @@
    </div>
   </div>
 
-  <!-- Updates tab: Status (stories) + Groups. Channels live in the menu. -->
+  <!-- Updates tab: Status + Groups (Channels live in the menu). -->
   <div id="viewUpdates" class="view" hidden>
+   <div class="page-title">Updates</div>
    <h2 class="section">Status</h2>
    <div id="storiesRow">
     <div id="stories" class="stories"></div>
@@ -121,12 +127,27 @@
    <div class="pad">
     <button id="updatesNewGroup" class="primary wide" type="button">＋ New group</button>
    </div>
+   <div class="updates-fabs">
+    <button id="statusPencil" class="fab-small" type="button" aria-label="Text status" onclick="openStoryComposer('text')">✏️</button>
+    <button id="statusCamera" class="fab-green" type="button" aria-label="Camera status" onclick="openStoryComposer('camera')">📷</button>
+   </div>
+  </div>
+
+  <!-- Communities tab -->
+  <div id="viewCommunities" class="view" hidden>
+   <div class="page-title">Communities</div>
+   <div id="communitiesList"></div>
   </div>
 
   <!-- Calls tab -->
   <div id="viewCalls" class="view" hidden>
-   <p class="muted pad">Tap the phone or video icon to call a friend. In a group chat, call buttons ring everyone in the group.</p>
+   <div class="page-title">Calls</div>
+   <h2 class="section">Recent</h2>
+   <div id="callHistory" class="list"></div>
+   <h2 class="section">Call a friend</h2>
    <div id="callFriends" class="list"></div>
+   <button id="fabCall" class="fab-green fab-fixed" type="button" aria-label="New call"
+     onclick="document.getElementById('callFriends').scrollIntoView({behavior:'smooth'})">📞</button>
   </div>
 
   <!-- Contacts tab -->
@@ -137,6 +158,10 @@
     <button id="searchBtn" class="primary small">Search</button>
    </div>
    <div id="searchResults" class="list"></div>
+   <div class="pad invite-box">
+    <button class="primary wide" type="button" onclick="openProfileShare()">Share my profile / QR code</button>
+    <p class="note">Contact sync: IR Call cannot read your phone contacts in the browser. Share your profile link or QR code, or search by username, phone or email above. Friends who join with your link can send you a request.</p>
+   </div>
    <h2 class="section">Friend requests</h2>
    <div id="requests" class="list"></div>
    <h2 class="section">Friends</h2>
@@ -222,9 +247,9 @@
     <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9" stroke-dasharray="4 3"/><circle cx="12" cy="12" r="3.5" fill="currentColor" stroke="none"/></svg>
     <span>Updates</span>
    </button>
-   <button class="tab" data-tab="Contacts" type="button">
+   <button class="tab" data-tab="Communities" type="button">
     <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M16 11a4 4 0 1 0-4-4 4 4 0 0 0 4 4zM8 13c-2.7 0-8 1.3-8 4v3h16v-3c0-2.7-5.3-4-8-4z" transform="translate(2 0) scale(0.92)"/></svg>
-    <span>Contacts</span>
+    <span>Communities</span>
    </button>
    <button class="tab" data-tab="Calls" type="button">
     <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.2.4 2.4.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"/></svg>
@@ -251,26 +276,38 @@
  </div>
 </div>
 
-<!-- Story composer -->
+<!-- Story composer (full screen) -->
 <div id="storyComposer" hidden>
- <header class="overlay-bar">
-  <button id="storyComposerBack" class="iconbtn" aria-label="Back" type="button">
-   <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
-  </button>
-  <div class="chat-head-text"><div class="overlay-title">My status</div></div>
- </header>
- <div class="overlay-body pad">
-  <div id="storyPreview" class="story-preview">Write something, or add a photo/video</div>
-  <label>Status text<input id="storyText" placeholder="Write your status"></label>
-  <div class="row" style="margin-top:12px">
-   <label class="ghost small" style="flex:1;text-align:center;cursor:pointer;padding:11px;border-radius:24px">
-    📷 Camera<input id="storyCamera" type="file" accept="image/*,video/*" capture="environment" hidden></label>
-   <label class="ghost small" style="flex:1;text-align:center;cursor:pointer;padding:11px;border-radius:24px">
-    🖼️ Photo / video<input id="storyFile" type="file" accept="image/*,video/*" hidden></label>
+ <div id="storyStage">
+  <video id="storyCamVideo" autoplay playsinline muted hidden></video>
+  <div id="storyMediaPrev" hidden></div>
+  <div id="storyBigText">Tap to type status</div>
+  <header class="story-top">
+   <button id="storyComposerBack" class="iconbtn light" aria-label="Back" type="button">✕</button>
+   <span class="grow"></span>
+   <button id="storyLiveCam" class="iconbtn light" type="button" aria-label="Camera">📷</button>
+   <label class="iconbtn light" aria-label="Gallery">🖼️<input id="storyFile" type="file" accept="image/*,video/*" hidden></label>
+   <input id="storyCamera" type="file" accept="image/*,video/*" capture="environment" hidden>
+  </header>
+  <button id="storySnap" class="story-snap" type="button" hidden aria-label="Take photo"></button>
+  <div class="story-tools">
+   <div class="story-fonts">
+    <button type="button" class="story-font-btn sel" data-font="sans">Aa</button>
+    <button type="button" class="story-font-btn serif" data-font="serif">Aa</button>
+    <button type="button" class="story-font-btn bold" data-font="bold">Aa</button>
+    <button type="button" class="story-font-btn mono" data-font="mono">Aa</button>
+   </div>
+   <div class="story-bgs"><button type="button" class="story-bg-dot" data-bg="#0b7a6e" style="background:#0b7a6e" aria-label="Background"></button><button type="button" class="story-bg-dot" data-bg="#7c3aed" style="background:#7c3aed" aria-label="Background"></button><button type="button" class="story-bg-dot" data-bg="#db2777" style="background:#db2777" aria-label="Background"></button><button type="button" class="story-bg-dot" data-bg="#ea580c" style="background:#ea580c" aria-label="Background"></button><button type="button" class="story-bg-dot" data-bg="#2563eb" style="background:#2563eb" aria-label="Background"></button><button type="button" class="story-bg-dot" data-bg="#111827" style="background:#111827" aria-label="Background"></button><button type="button" class="story-bg-dot" data-bg="#b45309" style="background:#b45309" aria-label="Background"></button><button type="button" class="story-bg-dot" data-bg="#047857" style="background:#047857" aria-label="Background"></button><button type="button" class="story-bg-dot" data-bg="#be123c" style="background:#be123c" aria-label="Background"></button><button type="button" class="story-bg-dot" data-bg="#4338ca" style="background:#4338ca" aria-label="Background"></button></div>
   </div>
-  <button id="postStory" class="primary wide" type="button">Post status</button>
-  <p id="storyMsg" class="note"></p>
-  <p class="note">Status disappears after 24 hours. Who sees it: Settings → Privacy → Status.</p>
+  <div class="story-bottom">
+   <button id="storyPrivacyBtn" class="story-privacy" type="button">👥 My friends</button>
+   <input id="storyText" placeholder="Type status / caption…">
+   <button id="storyClearMedia" class="iconbtn light" type="button" aria-label="Remove photo">🗑</button>
+   <button id="postStory" class="story-send" type="button" aria-label="Post status">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M3 20v-6l8-2-8-2V4l19 8-19 8z"/></svg>
+   </button>
+  </div>
+  <p id="storyMsg" class="story-msg"></p>
  </div>
 </div>
 
@@ -375,10 +412,11 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="config.js?v=16"></script>
-<script src="app.js?v=16"></script>
-<script src="calls.js?v=16"></script>
-<script src="settings.js?v=16"></script>
+<script src="config.js?v=17"></script>
+<script src="app.js?v=17"></script>
+<script src="calls.js?v=17"></script>
+<script src="settings.js?v=17"></script>
+<script src="features.js?v=17"></script>
 <script>
 if('serviceWorker' in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!swReloaded){swReloaded=true;location.reload();}});window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{});});}
 </script>
