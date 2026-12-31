@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>IR Call — Chat</title>
 <style>[hidden]{display:none!important}</style>
-<link rel="stylesheet" href="styles.css?v=9">
+<link rel="stylesheet" href="styles.css?v=10">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b7a6e">
 <meta name="mobile-web-app-capable" content="yes">
@@ -81,11 +81,13 @@
    <button id="headerCamera" class="iconbtn dark" aria-label="Camera" type="button">
     <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>
    </button>
+   <button id="headerAvatar" class="avatar header-avatar" aria-label="Settings" type="button">?</button>
    <button id="menuBtn" class="iconbtn dark" aria-label="Menu" type="button">
     <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
    </button>
    <div id="menuDrop" hidden>
     <button type="button" data-menu="Profile">Profile</button>
+    <button type="button" data-menu="Settings">Settings</button>
     <button type="button" data-menu="group">New group</button>
     <button type="button" data-menu="Contacts">Find friends</button>
     <button type="button" data-menu="logout">Log out</button>
@@ -161,7 +163,8 @@
     <button id="saveProfile" class="primary wide">Save profile</button>
    </div>
    <div class="settings-list">
-    <button class="settings-row" type="button" onclick="document.getElementById('displayName').focus()"><span class="sicon">👤</span><span class="grow"><b>Account</b><small>Username, name and bio</small></span><span class="chev">›</span></button>
+    <button class="settings-row" type="button" onclick="openSettings()"><span class="sicon">⚙️</span><span class="grow"><b>Settings</b><small>Account, privacy, chats, notifications</small></span><span class="chev">›</span></button>
+    <button class="settings-row" type="button" onclick="openSettings('profile')"><span class="sicon">👤</span><span class="grow"><b>Account</b><small>Username, name and bio</small></span><span class="chev">›</span></button>
     <a class="settings-row" href="privacy.html" target="_blank" rel="noopener"><span class="sicon">🔒</span><span class="grow"><b>Privacy</b><small>How IR Call uses your data</small></span><span class="chev">›</span></a>
     <button class="settings-row" type="button" onclick="alert('IR Call — chat, voice and video calls with friends. Free, no SMS codes.')"><span class="sicon">ℹ️</span><span class="grow"><b>About IR Call</b><small>Version and help</small></span><span class="chev">›</span></button>
     <button id="logout" class="settings-row danger-row" type="button"><span class="sicon">🚪</span><span class="grow"><b>Log out</b><small>Sign out of this device</small></span><span class="chev">›</span></button>
@@ -235,6 +238,17 @@
  </section>
 </main>
 
+<!-- Settings (WhatsApp-style) -->
+<div id="settingsView" hidden>
+ <header id="settingsBar">
+  <button id="settingsBack" class="iconbtn" aria-label="Back" type="button">
+   <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+  </button>
+  <div class="chat-head-text"><div id="settingsTitle">Settings</div></div>
+ </header>
+ <div id="settingsBody"></div>
+</div>
+
 <!-- Group info (WhatsApp-style) -->
 <div id="groupInfo" hidden>
  <header id="groupInfoBar">
@@ -298,9 +312,9 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="config.js?v=9"></script>
-<script src="app.js?v=9"></script>
-<script src="calls.js?v=9"></script>
+<script src="config.js?v=10"></script>
+<script src="app.js?v=10"></script>
+<script src="calls.js?v=10"></script>
 <script>
 if('serviceWorker' in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!swReloaded){swReloaded=true;location.reload();}});window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{});});}
 </script>

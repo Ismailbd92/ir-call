@@ -106,6 +106,7 @@ function stopTimer() {
 // Ringtone: two soft beeps, no audio file needed.
 function startRing() {
   stopRing();
+  if (localStorage.getItem('ir_pref_ringtone') === 'off') return;
   try {
     ringCtx = new (window.AudioContext || window.webkitAudioContext)();
     const beep = () => {

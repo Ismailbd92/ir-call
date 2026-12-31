@@ -117,6 +117,7 @@ document.addEventListener('click', e => {
 document.querySelectorAll('#menuDrop button').forEach(b => b.onclick = () => {
   $('menuDrop').hidden = true;
   if (b.dataset.menu === 'logout') $('logout').click();
+  else if (b.dataset.menu === 'Settings') openSettings();
   else if (b.dataset.menu === 'group') {
     showTab('Chats');
     $('groupName').scrollIntoView({ behavior: 'smooth' });
@@ -345,10 +346,20 @@ async function enter(user) {
   loadStoriesChannels();
 }
 
+function myPhoto() {
+  return (me && me.avatar_url) || localStorage.getItem('ir_my_photo') || '';
+}
 function renderMyProfile() {
   if (!me) return;
   $('myName').textContent = nameOf(me);
-  $('myAvatar').outerHTML = avatarHtml(nameOf(me)).replace('class="avatar"', 'id="myAvatar" class="avatar big"');
+  const photo = myPhoto();
+  $('myAvatar').outerHTML = photo
+    ? `<div id="myAvatar" class="avatar big"><img src="${esc(photo)}" alt=""></div>`
+    : avatarHtml(nameOf(me)).replace('class="avatar"', 'id="myAvatar" class="avatar big"');
+  const ha = $('headerAvatar');
+  if (ha) {
+    ha.innerHTML = photo ? `<img src="${esc(photo)}" alt="">` : esc(nameOf(me)[0].toUpperCase());
+  }
   $('myPhone').textContent =
     (phoneOfEmail(me.email) || me.email || '') + (me.username ? '  ·  @' + me.username : '');
 }
@@ -1065,4 +1076,205 @@ $('leaveGroup').onclick = async () => {
   setShown($('viewChat'), false);
   await refresh();
   showTab('Chats');
+};
+
+
+// ------------------------------------------------------------- settings
+let settingsSection = null;
+function pref(key, fallback) {
+  const v = localStorage.getItem('ir_pref_' + key);
+  return v === null ? fallback : v;
+}
+function setPref(key, v) { localStorage.setItem('ir_pref_' + key, String(v)); }
+function applyPrefs() {
+  document.body.classList.toggle('dark', pref('theme', 'light') === 'dark');
+  const wall = pref('wallpaper', 'beige');
+  $('viewChat').className = wall === 'beige' ? '' : 'wall-' + wall;
+}
+applyPrefs();
+
+window.openSettings = section => {
+  $('settingsView').hidden = false;
+  if (section) openSettingsSection(section);
+  else renderSettingsHome();
+};
+function closeSettings() { $('settingsView').hidden = true; settingsSection = null; }
+$('settingsBack').onclick = () => {
+  if (settingsSection) renderSettingsHome();
+  else closeSettings();
+};
+$('headerAvatar').onclick = () => openSettings();
+document.addEventListener('click', e => {
+  if (e.target.closest('#myAvatar')) openSettings('profile');
+});
+
+const SETTINGS_ROWS = [
+  ['profile', '👤', 'Profile', 'Photo, name, username, bio'],
+  ['account', '🔑', 'Account', 'Phone, email, password'],
+  ['privacy', '🔒', 'Privacy', 'Last seen, photo, blocked'],
+  ['chats', '💬', 'Chats', 'Theme and wallpaper'],
+  ['notifications', '🔔', 'Notifications', 'Message and call alerts'],
+  ['help', '❓', 'Help', 'About IR Call and contact']
+];
+
+function renderSettingsHome() {
+  settingsSection = null;
+  $('settingsTitle').textContent = 'Settings';
+  const photo = myPhoto();
+  $('settingsBody').innerHTML = `
+   <button class="settings-profile-head" onclick="openSettingsSection('profile')">
+    <span class="avatar" style="background:#0b7a6e">${photo ? `<img src="${esc(photo)}" alt="">` : esc(nameOf(me)[0].toUpperCase())}</span>
+    <span class="grow" style="flex:1"><b style="font-size:19px">${esc(nameOf(me))}</b>
+    <small style="display:block;color:#6b7280">${esc(me.bio || 'Tap to edit profile')}</small></span>
+    <span class="chev">›</span>
+   </button>
+   <div class="settings-list">
+    ${SETTINGS_ROWS.map(r => `
+     <button class="settings-row" onclick="openSettingsSection('${r[0]}')">
+      <span class="sicon">${r[1]}</span>
+      <span class="grow"><b>${r[2]}</b><small>${r[3]}</small></span>
+      <span class="chev">›</span></button>`).join('')}
+    <button class="settings-row danger-row" onclick="document.getElementById('logout').click()">
+     <span class="sicon">🚪</span><span class="grow"><b>Log out</b><small>Sign out of this device</small></span>
+     <span class="chev">›</span></button>
+   </div>`;
+}
+
+window.openSettingsSection = async section => {
+  settingsSection = section;
+  const row = SETTINGS_ROWS.find(r => r[0] === section);
+  $('settingsTitle').textContent = row ? row[2] : 'Settings';
+  const body = $('settingsBody');
+  const phone = phoneOfEmail(me.email);
+  if (section === 'profile') {
+    const photo = myPhoto();
+    body.innerHTML = `<div class="settings-panel">
+     <div style="text-align:center;padding:18px 0 6px">
+      <div class="avatar call-avatar" style="margin:0 auto 10px">${photo ? `<img src="${esc(photo)}" alt="">` : esc(nameOf(me)[0].toUpperCase())}</div>
+      <label class="primary small" style="display:inline-block;padding:9px 16px;border-radius:24px;color:#fff;background:#0b7a6e;cursor:pointer">
+       Change photo<input id="sPhoto" type="file" accept="image/*" hidden></label>
+     </div>
+     <label>Name<input id="sName" value="${esc(me.display_name || '')}"></label>
+     <label>Username<input id="sUsername" value="${esc(me.username || '')}"></label>
+     <label>Bio<input id="sBio" value="${esc(me.bio || '')}"></label>
+     <label>${phone ? 'Phone' : 'Email'}<input value="${esc(phone || me.email || '')}" disabled></label>
+     <button id="sSave" class="primary wide">Save</button>
+     <p id="sMsg" class="note"></p></div>`;
+    $('sPhoto').onchange = async () => {
+      const f = $('sPhoto').files[0];
+      if (!f) return;
+      try {
+        const ext = (f.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const path = `${me.id}/avatar-${Date.now()}.${ext || 'jpg'}`;
+        const { error } = await sb.storage.from('media')
+          .upload(path, f, { contentType: f.type || undefined });
+        if (error) throw error;
+        const url = await signedUrl(path);
+        localStorage.setItem('ir_my_photo', url);
+        const up = await sb.from('profiles').update({ avatar_url: url }).eq('id', me.id);
+        if (!up.error) me.avatar_url = url;
+        renderMyProfile();
+        $('sMsg').textContent = up.error
+          ? 'Photo saved on this device. Run supabase/settings.sql once so everyone can see it.'
+          : 'Photo saved.';
+        openSettingsSection('profile');
+      } catch (e) { $('sMsg').textContent = e.message; }
+    };
+    $('sSave').onclick = async () => {
+      $('username').value = $('sUsername').value;
+      $('displayName').value = $('sName').value;
+      $('bio').value = $('sBio').value;
+      await $('saveProfile').onclick();
+      $('sMsg').textContent = $('error').textContent || 'Saved.';
+    };
+  } else if (section === 'account') {
+    body.innerHTML = `<div class="settings-panel">
+     <label>${phone ? 'Phone number' : 'Email'}<input value="${esc(phone || me.email || '')}" disabled></label>
+     <label>Username<input value="@${esc(me.username || '')}" disabled></label>
+     <label>New password<input id="sPassword" type="password" placeholder="At least 6 characters"></label>
+     <button id="sPasswordBtn" class="primary wide">Change password</button>
+     <p id="sMsg" class="note"></p>
+     <p class="note">Delete account: coming soon. For now, contact ircall.info@gmail.com and we will delete your account and data.</p>
+    </div>`;
+    $('sPasswordBtn').onclick = async () => {
+      const pw = $('sPassword').value;
+      if (pw.length < 6) { $('sMsg').textContent = 'Password must be at least 6 characters.'; return; }
+      const { error } = await sb.auth.updateUser({ password: pw });
+      $('sMsg').textContent = error ? error.message : 'Password changed.';
+      if (!error) $('sPassword').value = '';
+    };
+  } else if (section === 'privacy') {
+    const toggle = (key, label, sub) => `
+     <div class="toggle-row"><span class="grow"><b>${label}</b><small>${sub}</small></span>
+      <button class="switch ${pref(key, 'on') === 'on' ? 'on' : ''}" onclick="togglePref('${key}',this)" aria-label="${label}"></button></div>`;
+    body.innerHTML = `<div class="settings-panel">
+     ${toggle('lastseen', 'Last seen', 'Friends can see when you were online')}
+     ${toggle('photo', 'Profile photo', 'Friends can see your photo')}
+     ${toggle('about', 'About', 'Friends can see your bio')}
+     <p class="note">These switches are saved on this device now; server-side hiding for everyone is coming soon.</p>
+     <h3>Blocked</h3><div id="blockedList"><p class="note">Loading…</p></div>
+    </div>`;
+    const { data: blocks } = await sb.from('blocks')
+      .select('to_id, profiles!blocks_to_id_fkey(id,username,display_name)')
+      .eq('from_id', me.id);
+    $('blockedList').innerHTML = (blocks && blocks.length) ? blocks.map(b => `
+      <div class="item">${avatarHtml(nameOf(b.profiles))}
+       <span class="grow"><span class="name">${esc(nameOf(b.profiles))}</span></span>
+       <button class="small ghost" onclick="unblockUser('${b.to_id}')">Unblock</button></div>`).join('')
+      : '<p class="note">No blocked people.</p>';
+  } else if (section === 'chats') {
+    const theme = pref('theme', 'light'), wall = pref('wallpaper', 'beige');
+    body.innerHTML = `<div class="settings-panel">
+     <h3>Theme</h3>
+     <div class="choice-row">
+      <button class="choice ${theme === 'light' ? 'on' : ''}" onclick="setTheme('light')">☀️ Light</button>
+      <button class="choice ${theme === 'dark' ? 'on' : ''}" onclick="setTheme('dark')">🌙 Dark</button>
+     </div>
+     <h3>Chat wallpaper</h3>
+     <div class="choice-row">
+      ${['beige', 'green', 'blue', 'plain'].map(w =>
+        `<button class="choice ${wall === w ? 'on' : ''}" onclick="setWallpaper('${w}')">${w[0].toUpperCase() + w.slice(1)}</button>`).join('')}
+     </div>
+     <p class="note">Theme and wallpaper are saved on this device.</p>
+    </div>`;
+  } else if (section === 'notifications') {
+    body.innerHTML = `<div class="settings-panel">
+     <div class="toggle-row"><span class="grow"><b>Message notifications</b><small>Alert for new messages</small></span>
+      <button class="switch ${pref('notify', 'on') === 'on' ? 'on' : ''}" onclick="togglePref('notify',this)" aria-label="Message notifications"></button></div>
+     <div class="toggle-row"><span class="grow"><b>Call ringtone</b><small>Ring for incoming calls</small></span>
+      <button class="switch ${pref('ringtone', 'on') === 'on' ? 'on' : ''}" onclick="togglePref('ringtone',this)" aria-label="Call ringtone"></button></div>
+     <button id="sNotifyPerm" class="primary wide">Allow phone notifications</button>
+     <p id="sMsg" class="note">Phone push notifications are coming soon; in-app alerts and ringtone work now.</p>
+    </div>`;
+    $('sNotifyPerm').onclick = async () => {
+      if (!('Notification' in window)) { $('sMsg').textContent = 'This browser does not support notifications.'; return; }
+      const r = await Notification.requestPermission();
+      $('sMsg').textContent = r === 'granted'
+        ? 'Notifications allowed on this device.' : 'Notifications not allowed. You can change this in phone settings.';
+    };
+  } else if (section === 'help') {
+    body.innerHTML = `<div class="settings-panel">
+     <h3>IR Call</h3>
+     <p class="note">Chat, voice and video calls with friends. Log in free with phone number + password, email code, or Google. No SMS codes.</p>
+     <p class="note"><b>Call a friend:</b> Contacts → add friend → Chats → phone or video icon. In a call, tap Add to bring more people in.</p>
+     <p class="note"><b>Group admin:</b> tap the group name in a group chat to see members, who created it, and admins.</p>
+     <p class="note"><a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></p>
+     <p class="note">Contact: ircall.info@gmail.com</p>
+    </div>`;
+  }
+};
+
+window.togglePref = (key, btn) => {
+  const on = pref(key, 'on') !== 'on';
+  setPref(key, on ? 'on' : 'off');
+  btn.classList.toggle('on', on);
+};
+window.setTheme = t => { setPref('theme', t); applyPrefs(); openSettingsSection('chats'); };
+window.setWallpaper = w => { setPref('wallpaper', w); applyPrefs(); openSettingsSection('chats'); };
+window.unblockUser = async id => {
+  const { error } = await sb.from('blocks').delete()
+    .eq('from_id', me.id).eq('to_id', id);
+  if (error) return showError(error);
+  openSettingsSection('privacy');
+  refresh();
 };
