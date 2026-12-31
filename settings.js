@@ -162,7 +162,8 @@ function playTone(kind) {
   } catch {}
 }
 // Called by app.js realtime on each new incoming message/reaction.
-window.irNotifySound = kind => {
+window.irNotifySound = (kind, convId) => {
+  try { if (convId && JSON.parse(localStorage.getItem('ir_muted_chats') || '[]').includes(convId)) return; } catch {}
   if (kind === 'group') { if (!S.groupNotif) return; }
   else if (kind === 'reaction') { if (!S.reactionNotif) return; }
   else if (!S.messageNotif) return;

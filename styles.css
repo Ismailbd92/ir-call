@@ -650,3 +650,25 @@ body.dark #notesView{background:#111b21}
 .add-status .name,.add-status .preview{white-space:normal;overflow:visible;text-overflow:clip}
 #viewUpdates{padding-bottom:190px}
 .updates-fabs svg{display:block}
+
+/* v25 chat menu / contact info / search / media */
+#chatbar{position:relative}
+#chatMenuDrop{position:absolute;right:8px;top:calc(58px + env(safe-area-inset-top));background:#fff;color:#111b21;border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.28);padding:6px 0;min-width:210px;z-index:60}
+#chatMenuDrop button{display:block;width:100%;text-align:left;background:none;border:0;padding:13px 18px;font-size:16px;color:#111b21;cursor:pointer}
+#chatMenuDrop button:active{background:#f0f2f5}
+#contactInfoView,#chatMediaView{position:fixed;inset:0;z-index:56;background:#f0f2f5;display:flex;flex-direction:column}
+#contactInfoView[hidden],#chatMediaView[hidden]{display:none!important}
+.contact-head{text-align:center;padding:26px 16px 18px;background:#fff}
+.contact-head .avatar{margin:0 auto}
+.contact-name{font-size:22px;font-weight:600;margin-top:12px;color:#111b21}
+.contact-bio{margin-top:8px;color:#667781}
+#chatSearchBar{display:flex;align-items:center;gap:6px;padding:8px 10px;background:#fff;border-bottom:1px solid #e9edef}
+#chatSearchBar input{flex:1;margin:0}
+#chatSearchBar button{border:0;background:#f0f2f5;border-radius:50%;width:38px;height:38px;font-size:16px;cursor:pointer}
+.msg.search-hit{outline:2px solid #f2a900}
+.media-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:3px}
+.media-grid img,.media-grid video{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:#000}
+.media-file{background:#fff;padding:14px;word-break:break-word}
+body.dark #chatMenuDrop{background:#233138}body.dark #chatMenuDrop button{color:#e9edef}
+body.dark #contactInfoView,body.dark #chatMediaView{background:#111b21;color:#e9edef}
+body.dark .contact-head{background:#111b21}body.dark .contact-name{color:#e9edef}

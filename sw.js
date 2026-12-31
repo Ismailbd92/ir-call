@@ -1,5 +1,5 @@
-const CACHE='ir-call-v24';
-const SHELL=['./','index.html?v=24','styles.css?v=24','icons.js?v=24','config.js?v=24','app.js?v=24','calls.js?v=24','settings.js?v=24','features.js?v=24','tools.js?v=24','manifest.webmanifest','icon-192.png','icon-512.png'];
+const CACHE='ir-call-v25';
+const SHELL=['./','index.html?v=25','styles.css?v=25','icons.js?v=25','config.js?v=25','app.js?v=25','calls.js?v=25','settings.js?v=25','features.js?v=25','tools.js?v=25','manifest.webmanifest','icon-192.png','icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',e=>{

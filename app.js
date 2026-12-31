@@ -807,7 +807,8 @@ async function loadMessages() {
     .order('created_at', { ascending: true }).limit(300);
   const { data, error } = msgRes;
   if (error) return showError(error);
-  const liveData = (data || []).filter(m => !m.expires_at || new Date(m.expires_at) > new Date());
+  const clearedAt = Number(localStorage.getItem('ir_cleared_' + currentChat.id) || 0);
+  const liveData = (data || []).filter(m => new Date(m.created_at).getTime() > clearedAt && (!m.expires_at || new Date(m.expires_at) > new Date()));
   if (window.irMarkRead) irMarkRead(liveData);
   const names = {};
   (currentChat.memberProfiles || []).forEach(u => names[u.id] = nameOf(u));
@@ -1502,7 +1503,7 @@ function subscribeRealtime() {
             && !document.hidden;
           if (!openHere) {
             const conv = conversations.find(c => c.id === m.conversation_id);
-            irNotifySound(conv && conv.type === 'group' ? 'group' : 'message');
+            irNotifySound(conv && conv.type === 'group' ? 'group' : 'message', m.conversation_id);
           }
         }
         refresh();
@@ -1590,7 +1591,11 @@ function openGroupInfo() {
 function closeGroupInfo() { $('groupInfo').hidden = true; }
 $('groupInfoBack').onclick = closeGroupInfo;
 document.addEventListener('click', e => {
-  if (e.target.closest('.chat-head-text') || e.target.closest('#chatAvatar')) openGroupInfo();
+  if (!e.target.closest('#chatbar')) return;
+  if (e.target.closest('.chat-head-text') || e.target.closest('#chatAvatar')) {
+    if (currentChat && currentChat.type === 'group') openGroupInfo();
+    else openContactInfo();
+  }
 });
 
 function renderGroupInfo() {
@@ -1929,4 +1934,202 @@ window.unblockUser = async id => {
   if (error) return showError(error);
   openSettingsSection('privacy');
   refresh();
+};
+
+
+// ---- Chat contact info + three-dot menu (Block/Report/Delete/Clear/Mute/Search/Media) ----
+function chatOther() {
+  return currentChat ? (currentChat.memberProfiles || []).find(u => u.id !== me.id) : null;
+}
+function mutedChatIds() {
+  try { return JSON.parse(localStorage.getItem('ir_muted_chats') || '[]'); } catch { return []; }
+}
+function isChatMuted(id) { return mutedChatIds().includes(id); }
+window.toggleChatMute = () => {
+  if (!currentChat) return;
+  let ids = mutedChatIds();
+  const on = !ids.includes(currentChat.id);
+  ids = on ? [...ids, currentChat.id] : ids.filter(x => x !== currentChat.id);
+  localStorage.setItem('ir_muted_chats', JSON.stringify(ids));
+  alert(on ? 'Notifications muted for this chat.' : 'Notifications unmuted for this chat.');
+  renderChatMenu(); renderContactInfo();
+};
+async function chatBlockState() {
+  const o = chatOther(); if (!o) return false;
+  const { data } = await sb.from('blocks').select('to_id')
+    .eq('from_id', me.id).eq('to_id', o.id).maybeSingle();
+  return !!data;
+}
+window.chatBlockToggle = async () => {
+  const o = chatOther(); if (!o) return;
+  const blocked = await chatBlockState();
+  if (blocked) {
+    if (!confirm('Unblock ' + nameOf(o) + '?')) return;
+    const { error } = await sb.from('blocks').delete().eq('from_id', me.id).eq('to_id', o.id);
+    if (error) return showError(error);
+    alert('Unblocked.');
+  } else {
+    if (!confirm('Block ' + nameOf(o) + '? They cannot message or call you.')) return;
+    const { error } = await sb.from('blocks').insert({ from_id: me.id, to_id: o.id });
+    if (error && !/duplicate|unique/i.test(error.message)) return showError(error);
+    alert('Blocked.');
+    closeContactInfo(); goHome();
+  }
+  await refresh(); renderChatMenu(); renderContactInfo();
+};
+window.chatReport = () => { const o = chatOther(); if (o) reportUser(o.id); };
+window.chatClear = async () => {
+  if (!currentChat) return;
+  if (!confirm('Clear this chat? Messages will be removed from your screen, and messages you sent will be deleted.')) return;
+  localStorage.setItem('ir_cleared_' + currentChat.id, String(Date.now()));
+  const { error } = await sb.from('messages').delete()
+    .eq('conversation_id', currentChat.id).eq('sender_id', me.id);
+  $('messages').innerHTML = '';
+  closeContactInfo(); hideChatMenu();
+  if (error) showError(error); else alert('Chat cleared.');
+  refresh();
+};
+window.chatDelete = async () => {
+  if (!currentChat) return;
+  if (!confirm('Delete this chat for you? You will leave the chat and it will disappear from your list.')) return;
+  const id = currentChat.id;
+  const { error } = await sb.from('conversation_members').delete()
+    .eq('conversation_id', id).eq('user_id', me.id);
+  if (error) return showError(error);
+  conversations = conversations.filter(c => c.id !== id);
+  closeContactInfo(); hideChatMenu(); goHome();
+  alert('Chat deleted for you.');
+  refresh();
+};
+function hideChatMenu() { const m = $('chatMenuDrop'); if (m) { m.hidden = true; m.style.display = 'none'; } }
+async function renderChatMenu() {
+  const m = $('chatMenuDrop'); if (!m || !currentChat) return;
+  const group = currentChat.type === 'group';
+  const blocked = group ? false : await chatBlockState();
+  m.innerHTML =
+    `<button type="button" onclick="hideChatMenu();${group ? 'openGroupInfo()' : 'openContactInfo()'}">${group ? 'Group info' : 'Contact info'}</button>` +
+    `<button type="button" onclick="hideChatMenu();openChatSearch()">Search</button>` +
+    `<button type="button" onclick="hideChatMenu();openChatMedia()">Media</button>` +
+    `<button type="button" onclick="hideChatMenu();toggleChatMute()">${isChatMuted(currentChat.id) ? 'Unmute notifications' : 'Mute notifications'}</button>` +
+    `<button type="button" onclick="hideChatMenu();chatClear()">Clear chat</button>` +
+    `<button type="button" onclick="hideChatMenu();chatDelete()">Delete chat</button>` +
+    (group ? '' :
+      `<button type="button" onclick="hideChatMenu();chatBlockToggle()">${blocked ? 'Unblock' : 'Block'}</button>` +
+      `<button type="button" onclick="hideChatMenu();chatReport()">Report</button>`);
+}
+window.hideChatMenu = hideChatMenu;
+window.toggleChatMenu = async e => {
+  e.stopPropagation();
+  const m = $('chatMenuDrop'); if (!m) return;
+  if (!m.hidden) { hideChatMenu(); return; }
+  await renderChatMenu();
+  m.hidden = false; m.style.display = 'block';
+};
+document.addEventListener('click', e => {
+  if (!e.target.closest('#chatMenuDrop') && !e.target.closest('#chatMenuBtn')) hideChatMenu();
+});
+// Search inside chat
+window.openChatSearch = () => {
+  let bar = $('chatSearchBar');
+  if (!bar) {
+    bar = document.createElement('div'); bar.id = 'chatSearchBar';
+    bar.innerHTML = `<input id="chatSearchInput" placeholder="Search in chat">
+      <span id="chatSearchCount"></span>
+      <button type="button" onclick="chatSearchStep(-1)" aria-label="Previous">↑</button>
+      <button type="button" onclick="chatSearchStep(1)" aria-label="Next">↓</button>
+      <button type="button" onclick="closeChatSearch()" aria-label="Close">✕</button>`;
+    $('messages').before(bar);
+    $('chatSearchInput').addEventListener('input', () => runChatSearch());
+  }
+  bar.hidden = false; bar.style.display = 'flex';
+  $('chatSearchInput').focus();
+};
+let chatSearchHits = [], chatSearchAt = -1;
+function runChatSearch() {
+  const q = $('chatSearchInput').value.trim().toLowerCase();
+  document.querySelectorAll('#messages .msg.search-hit').forEach(el => el.classList.remove('search-hit'));
+  chatSearchHits = q ? [...document.querySelectorAll('#messages .msg')]
+    .filter(el => el.textContent.toLowerCase().includes(q)) : [];
+  chatSearchHits.forEach(el => el.classList.add('search-hit'));
+  chatSearchAt = chatSearchHits.length ? 0 : -1;
+  $('chatSearchCount').textContent = q ? (chatSearchHits.length ? '1/' + chatSearchHits.length : '0') : '';
+  if (chatSearchHits.length) chatSearchHits[0].scrollIntoView({ block: 'center' });
+}
+window.chatSearchStep = d => {
+  if (!chatSearchHits.length) return;
+  chatSearchAt = (chatSearchAt + d + chatSearchHits.length) % chatSearchHits.length;
+  chatSearchHits[chatSearchAt].scrollIntoView({ block: 'center' });
+  $('chatSearchCount').textContent = (chatSearchAt + 1) + '/' + chatSearchHits.length;
+};
+window.closeChatSearch = () => {
+  const bar = $('chatSearchBar'); if (bar) { bar.hidden = true; bar.style.display = 'none'; }
+  document.querySelectorAll('#messages .msg.search-hit').forEach(el => el.classList.remove('search-hit'));
+};
+// Media in chat
+window.openChatMedia = async () => {
+  if (!currentChat) return;
+  let view = $('chatMediaView');
+  if (!view) {
+    view = document.createElement('div'); view.id = 'chatMediaView';
+    document.body.appendChild(view);
+  }
+  view.hidden = false; view.style.display = 'flex';
+  view.innerHTML = `<header class="overlay-bar wa-bar">
+    <button class="iconbtn dark" type="button" onclick="document.getElementById('chatMediaView').hidden=true" aria-label="Back">←</button>
+    <div class="chat-head-text"><div class="overlay-title">Media</div></div></header>
+    <div class="overlay-body"><p class="empty">Loading…</p></div>`;
+  const { data, error } = await sb.from('messages')
+    .select('id,kind,body,media_path,created_at').eq('conversation_id', currentChat.id)
+    .in('kind', ['image', 'video', 'document', 'voice'])
+    .order('created_at', { ascending: false }).limit(200);
+  const body = view.querySelector('.overlay-body');
+  if (error) { body.innerHTML = `<p class="empty">${esc(error.message)}</p>`; return; }
+  if (!data || !data.length) { body.innerHTML = '<p class="empty">No media in this chat yet.</p>'; return; }
+  const cells = [];
+  for (const m of data) {
+    const url = m.media_path ? await signedUrl(m.media_path) : '';
+    if (m.kind === 'image' && url) cells.push(`<a href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(url)}" alt="Photo"></a>`);
+    else if (m.kind === 'video' && url) cells.push(`<video src="${esc(url)}" controls playsinline></video>`);
+    else if (m.kind === 'voice' && url) cells.push(`<div class="media-file">🎤 Voice<br><audio controls src="${esc(url)}"></audio></div>`);
+    else cells.push(`<div class="media-file">📄 ${esc(m.body || 'Document')}${url ? `<br><a href="${esc(url)}" target="_blank" rel="noopener">Download</a>` : ''}</div>`);
+  }
+  body.innerHTML = `<div class="media-grid">${cells.join('')}</div>`;
+};
+// Contact info (1:1)
+function closeContactInfo() { const v = $('contactInfoView'); if (v) { v.hidden = true; v.style.display = 'none'; } }
+window.closeContactInfo = closeContactInfo;
+async function renderContactInfo() {
+  const v = $('contactInfoView');
+  if (!v || v.hidden || !currentChat || currentChat.type === 'group') return;
+  const o = chatOther(); if (!o) return;
+  const blocked = await chatBlockState();
+  const row = (icon, label, fn, danger) =>
+    `<button class="settings-row${danger ? ' danger-row' : ''}" type="button" onclick="${fn}"><span class="sicon"><span class="ir-ic" data-ic="${icon}"></span></span><span class="grow"><b>${label}</b></span><span class="chev">›</span></button>`;
+  v.innerHTML = `<header class="overlay-bar wa-bar">
+    <button class="iconbtn dark" type="button" onclick="closeContactInfo()" aria-label="Back">←</button>
+    <div class="chat-head-text"><div class="overlay-title">Contact info</div></div></header>
+   <div class="overlay-body">
+    <div class="contact-head">${avatarHtml(nameOf(o), undefined, o.avatar_url || '').replace('class="avatar"', 'class="avatar call-avatar"')}
+      <div class="contact-name">${esc(nameOf(o))}</div>
+      <div class="muted">@${esc(o.username || '')} · ${isOnline(o) ? 'Online' : 'Offline'}</div>
+      ${o.bio ? `<div class="contact-bio">${esc(o.bio)}</div>` : ''}
+    </div>
+    <div class="settings-list">
+      ${row('image', 'Media', 'closeContactInfo();openChatMedia()')}
+      ${row('chat', 'Search', 'closeContactInfo();openChatSearch()')}
+      ${row('bell', isChatMuted(currentChat.id) ? 'Unmute notifications' : 'Mute notifications', 'toggleChatMute()')}
+      ${row('trash', 'Clear chat', 'chatClear()')}
+      ${row('trash', 'Delete chat', 'chatDelete()', true)}
+      ${row('block', blocked ? 'Unblock' : 'Block', 'chatBlockToggle()', true)}
+      ${row('info', 'Report', 'chatReport()', true)}
+    </div>
+   </div>`;
+}
+window.openContactInfo = () => {
+  if (!currentChat) return;
+  if (currentChat.type === 'group') return openGroupInfo();
+  let v = $('contactInfoView');
+  if (!v) { v = document.createElement('div'); v.id = 'contactInfoView'; document.body.appendChild(v); }
+  v.hidden = false; v.style.display = 'flex';
+  renderContactInfo();
 };
