@@ -672,3 +672,15 @@ body.dark #notesView{background:#111b21}
 body.dark #chatMenuDrop{background:#233138}body.dark #chatMenuDrop button{color:#e9edef}
 body.dark #contactInfoView,body.dark #chatMediaView{background:#111b21;color:#e9edef}
 body.dark .contact-head{background:#111b21}body.dark .contact-name{color:#e9edef}
+
+/* v26 swipe chat rows */
+.swipe-wrap{position:relative;overflow:hidden;background:#fff}
+.swipe-actions{position:absolute;top:0;bottom:0;display:flex;z-index:0}
+.swipe-right-actions{left:0}
+.swipe-left-actions{right:0}
+.swipe-actions button{border:0;color:#fff;font-size:14px;font-weight:600;cursor:pointer;padding:0 16px}
+.sw-archive{background:#54656f;width:78px}
+.sw-mute{background:#f2a900;width:72px}
+.sw-delete{background:#ea0038;width:96px}
+.chat-row{position:relative;z-index:1;background:#fff;will-change:transform}
+body.dark .swipe-wrap,body.dark .chat-row{background:#111b21}

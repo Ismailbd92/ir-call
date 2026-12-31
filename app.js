@@ -649,19 +649,30 @@ function renderChats() {
     const other = c.type === 'group' ? null
       : (c.memberProfiles || []).find(u => u.id !== me.id);
     const preview = tickHtml(c, c.lastMessage) + (c.lastMessage && c.lastMessage.sender_id === me.id ? ' ' : '') + esc(previewOf(c.lastMessage));
+    const muted = (() => { try { return JSON.parse(localStorage.getItem('ir_muted_chats') || '[]').includes(c.id); } catch { return false; } })();
     return `
-    <div class="item clickable" onclick="openChat('${c.id}')">
-     ${avatarHtml(chatName(c), other ? isOnline(other) : undefined, chatPhoto(c))}
-     <span class="grow"><span class="name">${esc(chatName(c))}</span>
-     <span class="preview" style="display:block">${preview}</span></span>
-     <span class="unread-wrap">
-      <span class="time ${c.unread ? 'unread-time' : ''}">${fmtTime(c.lastMessage?.created_at)}</span>
-      ${c.unread ? `<span class="badge">${c.unread}</span>` : ''}
-      <button class="pinbtn ${pins.includes(c.id) ? 'pinned' : ''}" title="Pin chat"
-        onclick="togglePin(event,'${c.id}')"><span class="ir-ic" data-ic="pin"></span></button>
-     </span>
+    <div class="swipe-wrap" data-conv="${c.id}">
+     <div class="swipe-actions swipe-right-actions">
+       <button type="button" class="sw-archive" onclick="event.stopPropagation();swipeArchive('${c.id}')">Archive</button>
+       <button type="button" class="sw-mute" onclick="event.stopPropagation();swipeMute('${c.id}')">${muted ? 'Unmute' : 'Mute'}</button>
+     </div>
+     <div class="swipe-actions swipe-left-actions">
+       <button type="button" class="sw-delete" onclick="event.stopPropagation();swipeDelete('${c.id}')">Delete</button>
+     </div>
+     <div class="item clickable chat-row" data-conv="${c.id}" onclick="openChat('${c.id}')">
+      ${avatarHtml(chatName(c), other ? isOnline(other) : undefined, chatPhoto(c))}
+      <span class="grow"><span class="name">${esc(chatName(c))}${muted ? ' 🔕' : ''}</span>
+      <span class="preview" style="display:block">${preview}</span></span>
+      <span class="unread-wrap">
+       <span class="time ${c.unread ? 'unread-time' : ''}">${fmtTime(c.lastMessage?.created_at)}</span>
+       ${c.unread ? `<span class="badge">${c.unread}</span>` : ''}
+       <button class="pinbtn ${pins.includes(c.id) ? 'pinned' : ''}" title="Pin chat"
+         onclick="togglePin(event,'${c.id}')"><span class="ir-ic" data-ic="pin"></span></button>
+      </span>
+     </div>
     </div>`;
   }).join('') || `<p class="empty">${q ? 'No chats found.' : 'No chats yet. Tap the green button to start chatting.'}</p>`;
+  bindSwipeRows();
   if (window.irRenderCommunities) irRenderCommunities();
 }
 
@@ -2133,3 +2144,61 @@ window.openContactInfo = () => {
   v.hidden = false; v.style.display = 'flex';
   renderContactInfo();
 };
+
+
+// ---- Swipe chat rows: left = Delete (red), right = Archive + Mute ----
+window.swipeArchive = id => {
+  let arch = []; try { arch = JSON.parse(localStorage.getItem('ir_archived') || '[]'); } catch {}
+  if (!arch.includes(id)) arch.push(id);
+  localStorage.setItem('ir_archived', JSON.stringify(arch));
+  renderChats(); alert('Chat archived.');
+};
+window.swipeMute = id => {
+  let ids = []; try { ids = JSON.parse(localStorage.getItem('ir_muted_chats') || '[]'); } catch {}
+  const on = !ids.includes(id);
+  ids = on ? [...ids, id] : ids.filter(x => x !== id);
+  localStorage.setItem('ir_muted_chats', JSON.stringify(ids));
+  renderChats(); alert(on ? 'Notifications muted for this chat.' : 'Notifications unmuted for this chat.');
+};
+window.swipeDelete = async id => {
+  const c = conversations.find(x => x.id === id);
+  if (!confirm('Delete chat' + (c ? ' with ' + chatName(c) : '') + '? You will leave the chat and it will disappear from your list.')) { renderChats(); return; }
+  const { error } = await sb.from('conversation_members').delete()
+    .eq('conversation_id', id).eq('user_id', me.id);
+  if (error) { showError(error); renderChats(); return; }
+  conversations = conversations.filter(x => x.id !== id);
+  renderChats(); alert('Chat deleted for you.'); refresh();
+};
+function bindSwipeRows() {
+  document.querySelectorAll('#chats .chat-row').forEach(row => {
+    let startX = 0, startY = 0, dx = 0, dragging = false, moved = false;
+    row.style.touchAction = 'pan-y';
+    row.addEventListener('pointerdown', e => {
+      startX = e.clientX; startY = e.clientY; dx = 0; dragging = true; moved = false;
+      row.style.transition = 'none';
+    });
+    row.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      dx = e.clientX - startX;
+      if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(e.clientY - startY)) {
+        moved = true;
+        const clamped = Math.max(-110, Math.min(150, dx));
+        row.style.transform = `translateX(${clamped}px)`;
+      }
+    });
+    const end = () => {
+      if (!dragging) return; dragging = false;
+      row.style.transition = 'transform .18s ease';
+      if (dx <= -70) row.style.transform = 'translateX(-96px)';       // reveal Delete
+      else if (dx >= 70) row.style.transform = 'translateX(150px)';   // reveal Archive+Mute
+      else row.style.transform = '';
+      if (moved) {
+        const block = ev => { ev.stopPropagation(); ev.preventDefault(); row.removeEventListener('click', block, true); };
+        row.addEventListener('click', block, true);
+        setTimeout(() => row.removeEventListener('click', block, true), 350);
+      }
+    };
+    row.addEventListener('pointerup', end);
+    row.addEventListener('pointercancel', end);
+  });
+}
