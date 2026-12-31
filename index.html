@@ -19,16 +19,8 @@
  <section id="login" class="card">
   <h1>IR Call</h1>
   <p class="muted">Chat with friends. Open your account free.</p>
-  <div class="tabs" role="tablist">
-   <button id="tabPhone" class="tab active" type="button">Phone number</button>
-   <button id="tabEmail" class="tab" type="button">Email code</button>
-  </div>
 
   <div id="phonePane">
-   <div class="tabs small">
-    <button id="phoneLoginMode" class="tab active" type="button">Log in</button>
-    <button id="phoneSignupMode" class="tab" type="button">Sign up</button>
-   </div>
    <label>Phone number</label>
    <div class="row">
     <select id="countryCode" aria-label="Country code">
@@ -53,10 +45,10 @@
     </select>
     <input id="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="01XXXXXXXXX">
    </div>
-   <label id="phoneNameLabel" hidden>Your name<input id="phoneName" autocomplete="name" placeholder="Your name"></label>
+   <label>Your name<input id="phoneName" autocomplete="name" placeholder="Your name (new account)"></label>
    <label>Password<input id="phonePassword" type="password" autocomplete="current-password" placeholder="At least 6 characters"></label>
-   <button id="phoneSubmit">Log in</button>
-   <p class="muted">No SMS code, no charge. Keep your password safe — it cannot be reset by SMS.</p>
+   <button id="phoneSubmit">Continue</button>
+   <p class="muted">New here? Write your name and tap Continue — your account opens. Already have an account? Just write your number and password.</p>
   </div>
 
   <div id="emailPane" hidden>
@@ -67,9 +59,11 @@
     <button id="verify">Log in</button>
     <p class="muted">Check your email (spam too). Tap the link in the email, or write the 6-digit code here if one is shown. It expires in 1 hour.</p>
    </div>
+   <button id="usePhone" class="linkbtn" type="button">Use phone number</button>
   </div>
 
   <div class="divider"><span>or</span></div>
+  <button id="useEmail" class="ghost wide" type="button">Use email code</button>
   <button id="googleLogin" class="google" type="button">Continue with Google</button>
   <p id="loginError" class="error"></p>
  </section>

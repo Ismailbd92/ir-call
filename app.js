@@ -46,33 +46,27 @@ function normalizePhone(raw, countryCode) {
 }
 const phoneToEmail = digits => digits + '@' + PHONE_DOMAIN;
 
-let phoneMode = 'login';
-function setTab(phone) {
-  $('tabPhone').classList.toggle('active', phone);
-  $('tabEmail').classList.toggle('active', !phone);
-  $('phonePane').hidden = !phone;
-  $('emailPane').hidden = phone;
+// One simple form: Continue logs in, or opens a new account automatically
+// if this number has none yet. No Log in / Sign up tabs.
+$('useEmail').onclick = () => {
+  $('phonePane').hidden = true;
+  $('emailPane').hidden = false;
+  $('useEmail').hidden = true;
   $('loginError').textContent = '';
-}
-$('tabPhone').onclick = () => setTab(true);
-$('tabEmail').onclick = () => setTab(false);
-
-function setPhoneMode(mode) {
-  phoneMode = mode;
-  $('phoneLoginMode').classList.toggle('active', mode === 'login');
-  $('phoneSignupMode').classList.toggle('active', mode === 'signup');
-  $('phoneNameLabel').hidden = mode !== 'signup';
-  $('phonePassword').autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
-  $('phoneSubmit').textContent = mode === 'signup' ? 'Sign up' : 'Log in';
+  $('email').focus();
+};
+$('usePhone').onclick = () => {
+  $('emailPane').hidden = true;
+  $('phonePane').hidden = false;
+  $('useEmail').hidden = false;
   $('loginError').textContent = '';
-}
-$('phoneLoginMode').onclick = () => setPhoneMode('login');
-$('phoneSignupMode').onclick = () => setPhoneMode('signup');
+};
 
 $('phoneSubmit').onclick = async () => {
   $('loginError').textContent = '';
   const digits = normalizePhone($('phone').value, $('countryCode').value);
   const password = $('phonePassword').value;
+  const displayName = $('phoneName').value.trim();
   if (!/^\d{8,15}$/.test(digits)) {
     $('loginError').textContent = 'Write your full phone number.';
     return;
@@ -84,39 +78,46 @@ $('phoneSubmit').onclick = async () => {
   const email = phoneToEmail(digits);
   $('phoneSubmit').disabled = true;
   try {
-    if (phoneMode === 'signup') {
-      const displayName = $('phoneName').value.trim();
-      const { data, error } = await sb.auth.signUp({
-        email, password,
-        options: { data: { phone: '+' + digits, display_name: displayName } }
-      });
-      if (error) throw error;
-      if (data.user && Array.isArray(data.user.identities)
-          && data.user.identities.length === 0) {
-        $('loginError').textContent =
-          'This number already has an account. Tap Log in.';
-        setPhoneMode('login');
-        return;
-      }
-      if (data.session && data.session.user) { enter(data.session.user); return; }
-      // No session: "Confirm email" is still ON in Supabase, which blocks
-      // phone accounts (the synthetic email cannot receive mail).
-      $('loginError').textContent =
-        'Account made, but login is not ready yet. Please try Log in again shortly.';
-      setPhoneMode('login');
-    } else {
-      const { data, error } = await sb.auth.signInWithPassword({ email, password });
-      if (error) {
-        $('loginError').textContent = /confirm/i.test(error.message)
-          ? 'Login is not ready yet. Please try again shortly.'
-          : 'Wrong number or password. New here? Tap Sign up.';
-        return;
-      }
-      if (data.user) enter(data.user);
+    // 1) Existing account? Log in.
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    if (!error && data.user) { enter(data.user); return; }
+    if (error && /confirm/i.test(error.message || '')) {
+      $('loginError').textContent = 'Login is not ready yet. Please try again shortly.';
+      return;
     }
+    // Sign-in failed: either wrong password, or no account yet for this
+    // number. A name is needed to open a new account.
+    if (!displayName) {
+      $('loginError').textContent =
+        'Wrong password, or new here? Please write your name to open a new account.';
+      $('phoneName').focus();
+      return;
+    }
+    // 2) Try opening a new account. If the number already has one,
+    // Supabase refuses (user_already_exists) and nothing is created,
+    // so a wrong password never makes a duplicate account.
+    const up = await sb.auth.signUp({
+      email, password,
+      options: { data: { phone: '+' + digits, display_name: displayName } }
+    });
+    if (up.error) {
+      $('loginError').textContent =
+        /already registered|already exists/i.test(up.error.message || '')
+          ? 'This number already has an account, but the password is wrong. Check your password and try again.'
+          : (up.error.message || String(up.error));
+      return;
+    }
+    if (up.data.user && Array.isArray(up.data.user.identities)
+        && up.data.user.identities.length === 0) {
+      $('loginError').textContent =
+        'This number already has an account, but the password is wrong. Check your password and try again.';
+      return;
+    }
+    if (up.data.session && up.data.session.user) { enter(up.data.session.user); return; }
+    $('loginError').textContent =
+      'Account made, but login is not ready yet. Please tap Continue again shortly.';
   } catch (e) {
-    $('loginError').textContent = /already registered/i.test(e.message || '')
-      ? 'This number already has an account. Tap Log in.' : (e.message || String(e));
+    $('loginError').textContent = e.message || String(e);
   } finally {
     $('phoneSubmit').disabled = false;
   }
