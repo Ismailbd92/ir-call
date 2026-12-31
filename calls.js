@@ -570,18 +570,21 @@ async function pickOutputDevice() {
 async function applySpeakerTo(el) {
   if (!el) return;
   const chain = ensureSpeakerChain(el);
-  if (chain) {
+  if (chain && speakerCtx.state === 'running') {
     // Gain node carries the audio; mute the element to avoid double sound.
     el.muted = true; el.volume = 0;
     chain.gain.gain.setTargetAtTime(speakerGain(), speakerCtx.currentTime, 0.03);
-    if (speakerCtx.state === 'suspended') speakerCtx.resume().catch(() => {});
     const pick = await pickOutputDevice();
     if (pick && pick.deviceId && speakerCtx.setSinkId) {
       try { await speakerCtx.setSinkId(pick.deviceId); } catch (e) {}
     }
   } else {
+    // AudioContext not running yet: keep element audible (never silent),
+    // resume and re-apply gain routing once it unlocks.
     el.muted = false;
     el.volume = speakerGain();
+    if (chain && speakerCtx.state === 'suspended')
+      speakerCtx.resume().then(() => applySpeakerTo(el)).catch(() => {});
     const pick = await pickOutputDevice();
     if (pick && pick.deviceId && el.setSinkId) {
       try { await el.setSinkId(pick.deviceId); } catch (e) {}
@@ -722,6 +725,11 @@ async function handleSignal(s) {
     $('callStatus').textContent = label + ' declined the call.';
     if (!Object.keys(peers).length) setTimeout(() => { if (inCall) endCall(false); }, 1600);
   } else if (s.type === 'call-end') {
+    if (pendingInvite && pendingInvite.from === s.from) {
+      // Caller hung up before answer = missed call in history.
+      if (window.irLogCall) irLogCall({dir:'incoming',video:!!pendingInvite.payload.video,name:pendingInvite.fromName||label,peerId:s.from,convId:pendingInvite.conversationId,missed:true});
+      pendingInvite = null; stopRing(); stopIncomingPreview(); $('incoming').hidden = true;
+    }
     if (peers[s.from]) { peers[s.from].close(); delete peers[s.from]; }
     const tile = document.getElementById('tile-' + s.from);
     if (tile) tile.remove();
