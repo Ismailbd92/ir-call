@@ -199,14 +199,19 @@ async function ensureProfile(user) {
     let { error } = phone
       ? await sb.from('profiles').insert({ ...row, phone })
       : await sb.from('profiles').insert(row);
-    if (error && phone && /phone|column|schema cache/i.test(error.message)) {
+    if (error && phone && !/duplicate|unique/i.test(error.message)) {
+      // Any failure storing the phone (missing column, missing grant,
+      // permission denied) must not block signup: retry without it.
       ({ error } = await sb.from('profiles').insert(row));
     }
     if (!error) {
-      const { data: row } = await sb.from('profiles').select(cols).eq('id', user.id).single();
-      return { ...row, email: user.email };
+      const { data: saved } = await sb.from('profiles').select(cols).eq('id', user.id).maybeSingle();
+      return saved ? { ...saved, email: user.email }
+        : { id: user.id, username, display_name: displayName, bio: '', email: user.email };
     }
-    if (!/duplicate|unique/i.test(error.message)) throw error;
+    if (!/duplicate|unique/i.test(error.message)) {
+      throw new Error('Could not open your account. Please try again in a moment.');
+    }
   }
   throw new Error('Could not create your profile. Try again.');
 }
