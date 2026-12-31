@@ -17,6 +17,7 @@ const DEFAULTS = {
   voiceTranscripts: true,
   conversationTones: true, messageNotif: true, groupNotif: true,
   callNotif: true, reactionNotif: true, tone: 'ding',
+  ringtone: 'classic', outgoingMusic: false,
   autoDownload: 'wifi', uploadQuality: 'standard',
   business: { name: '', category: '', description: '', hours: '' },
   catalog: []
@@ -142,6 +143,11 @@ function playTone(kind) {
   } catch {}
 }
 window.irPlayTone = playTone;
+window.irRingtoneChoice = choice => {
+  S.ringtone = choice; persist();
+  if (window.irPreviewRingtone) irPreviewRingtone(choice);
+  if (window.__irRerender) window.__irRerender();
+};
 function notify(titleText, text) {
   if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
     try { new Notification(titleText, { body: text, icon: 'icon-192.png' }); } catch {}
@@ -825,6 +831,15 @@ SECTIONS.notifications = () => {
     toggle('messageNotif', 'Message notifications', 'Alerts for new messages') +
     toggle('groupNotif', 'Group notifications', 'Alerts for group messages') +
     toggle('callNotif', 'Call notifications', 'Ringtone for incoming calls') +
+    '<h3>Call ringtone</h3>' +
+    [['classic', 'Classic Ring'], ['softPiano', 'Soft Piano'], ['happy', 'Happy Tune'],
+     ['calmBells', 'Calm Bells'], ['digital', 'Digital Beat']].map(([v, l]) => `
+     <div class="toggle-row"><span class="grow"><b>${l}</b>
+      <small>${S.ringtone === v ? 'Selected' : 'Tap to select and hear it'}</small></span>
+      <button class="small ${S.ringtone === v ? 'primary' : 'ghost'}" type="button"
+        onclick="irRingtoneChoice('${v}')">${S.ringtone === v ? '♪ Playing choice' : '▶ Play'}</button></div>`).join('') +
+    toggle('outgoingMusic', 'Call waiting music',
+      'Play your ringtone music while the other person rings, instead of the ring tone') +
     toggle('reactionNotif', 'Reaction notifications', 'Alerts when someone reacts') +
     '<button id="sNotifyPerm" class="primary wide" type="button">Allow phone notifications</button>' +
     note('In-app tones and ringtone work now. Push to a fully closed app needs a notification server — coming soon.'));

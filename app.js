@@ -29,11 +29,22 @@ function isOnline(u) {
   return u && u.last_seen && (Date.now() - new Date(u.last_seen).getTime() < 120000);
 }
 const AVATAR_COLORS = ['#0b7a6e','#128c7e','#25a244','#6a7ba2','#8e6cc8','#c86a5e','#4a90d9','#b07d2b','#5b8c5a','#946b9e'];
-function avatarHtml(name, online) {
+function avatarHtml(name, online, photo) {
   const n = String(name || '?').trim() || '?';
   let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return `<div class="avatar" style="background:${AVATAR_COLORS[h % AVATAR_COLORS.length]}">${esc(n[0])}` +
+  const inner = photo ? `<img src="${esc(photo)}" alt="">` : esc(n[0]);
+  return `<div class="avatar" style="background:${AVATAR_COLORS[h % AVATAR_COLORS.length]}">${inner}` +
     (online !== undefined ? `<span class="presence ${online ? 'on' : ''}"></span>` : '') + '</div>';
+}
+function groupPhoto(c) {
+  return (c && c.avatar_url) ||
+    (c ? localStorage.getItem('ir_group_photo_' + c.id) || '' : '');
+}
+function chatPhoto(c) {
+  if (!c) return '';
+  if (c.type === 'group') return groupPhoto(c);
+  const o = (c.memberProfiles || []).find(u => u.id !== me.id);
+  return (o && o.avatar_url) || '';
 }
 function fmtTime(ts) {
   if (!ts) return '';
@@ -501,6 +512,8 @@ async function loadConversations() {
       .in('conversation_id', ids);
   }
   let convRes = await sb.from('conversations')
+    .select('id,type,name,created_by,created_at,disappearing_seconds,avatar_url').in('id', ids);
+  if (convRes.error) convRes = await sb.from('conversations')
     .select('id,type,name,created_by,created_at,disappearing_seconds').in('id', ids);
   if (convRes.error) convRes = await sb.from('conversations')
     .select('id,type,name,created_by,created_at').in('id', ids);
@@ -605,7 +618,7 @@ function renderUpdatesGroups() {
     .sort((x, y) => new Date(y.lastMessage?.created_at || 0) - new Date(x.lastMessage?.created_at || 0));
   el.innerHTML = groups.map(c => `
     <div class="item clickable" onclick="openChat('${c.id}')">
-     ${avatarHtml(chatName(c))}
+     ${avatarHtml(chatName(c), undefined, groupPhoto(c))}
      <span class="grow"><span class="name">${esc(chatName(c))}</span>
      <span class="preview" style="display:block">${(c.memberProfiles || []).length} members${c.lastMessage ? ' · ' + esc(previewOf(c.lastMessage)) : ''}</span></span>
      <span class="unread-wrap">
@@ -630,7 +643,7 @@ function renderChats() {
     const preview = (mine ? '✓✓ ' : '') + previewOf(c.lastMessage);
     return `
     <div class="item clickable" onclick="openChat('${c.id}')">
-     ${avatarHtml(chatName(c), other ? isOnline(other) : undefined)}
+     ${avatarHtml(chatName(c), other ? isOnline(other) : undefined, chatPhoto(c))}
      <span class="grow"><span class="name">${esc(chatName(c))}</span>
      <span class="preview" style="display:block">${esc(preview)}</span></span>
      <span class="unread-wrap">
@@ -676,7 +689,8 @@ window.openChat = async (id, opts) => {
   const title = currentChat ? chatName(currentChat) : 'Chat';
   $('chatTitle').textContent = title;
   $('chatAvatar').outerHTML =
-    avatarHtml(title).replace('class="avatar"', 'id="chatAvatar" class="avatar"');
+    avatarHtml(title, undefined, chatPhoto(currentChat))
+      .replace('class="avatar"', 'id="chatAvatar" class="avatar"');
   if (currentChat) {
     localStorage.setItem('ir_seen_' + currentChat.id, String(Date.now()));
     currentChat.unread = 0;
@@ -1182,8 +1196,19 @@ function renderGroupInfo() {
     nameOf(a).localeCompare(nameOf(b)));
   const creator = members.find(u => u.id === c.created_by);
   const admin = groupIsAdmin(c);
+  const gPhoto = groupPhoto(c);
   $('groupAvatar').outerHTML =
-    avatarHtml(chatName(c)).replace('class="avatar"', 'id="groupAvatar" class="avatar call-avatar"');
+    avatarHtml(chatName(c), undefined, gPhoto)
+      .replace('class="avatar"', 'id="groupAvatar" class="avatar call-avatar"');
+  const head = document.querySelector('.group-head');
+  if (head) {
+    head.style.backgroundImage = gPhoto
+      ? `linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.35)),url("${gPhoto}")` : '';
+    head.style.backgroundSize = 'cover';
+    head.style.backgroundPosition = 'center';
+    head.style.color = gPhoto ? '#fff' : '';
+  }
+  $('groupPhotoRow').style.display = admin ? '' : 'none';
   $('groupNameBig').textContent = chatName(c);
   $('groupMeta').textContent = 'Group · ' + members.length + ' members';
   $('groupCreated').textContent = creator
@@ -1220,6 +1245,40 @@ function renderGroupInfo() {
 
 $('groupAddRow').onclick = () => {
   $('groupAddList').hidden = !$('groupAddList').hidden;
+};
+$('groupPhotoInput').onchange = async () => {
+  const f = $('groupPhotoInput').files[0];
+  if (!f || !currentChat || currentChat.type !== 'group') return;
+  const msg = $('groupPhotoMsg');
+  try {
+    if (f.size > 10 * 1024 * 1024) throw new Error('Photo is too big (max 10 MB).');
+    msg.textContent = 'Uploading group photo…';
+    const ext = (f.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const path = `${me.id}/group-${currentChat.id}-${Date.now()}.${ext || 'jpg'}`;
+    const { error } = await sb.storage.from('media')
+      .upload(path, f, { contentType: f.type || undefined });
+    if (error) throw error;
+    const url = await signedUrl(path);
+    const up = await sb.from('conversations')
+      .update({ avatar_url: url }).eq('id', currentChat.id);
+    if (up.error) {
+      localStorage.setItem('ir_group_photo_' + currentChat.id, url);
+      currentChat.avatar_url = url;
+      msg.textContent = 'Photo saved on this phone. Run supabase/group-cover.sql once so everyone sees it.';
+    } else {
+      currentChat.avatar_url = url;
+      msg.textContent = 'Group photo saved.';
+    }
+    renderGroupInfo();
+    renderChats();
+    $('chatAvatar').outerHTML =
+      avatarHtml(chatName(currentChat), undefined, url)
+        .replace('class="avatar"', 'id="chatAvatar" class="avatar"');
+  } catch (e) {
+    msg.textContent = e.message;
+  } finally {
+    $('groupPhotoInput').value = '';
+  }
 };
 
 function groupInfoFail(e) {
