@@ -118,13 +118,14 @@ document.querySelectorAll('#menuDrop button').forEach(b => b.onclick = () => {
   $('menuDrop').hidden = true;
   if (b.dataset.menu === 'logout') $('logout').click();
   else if (b.dataset.menu === 'Settings') openSettings();
+  else if (b.dataset.menu === 'Channels') { $('channelsView').hidden = false; loadStoriesChannels(); }
   else if (b.dataset.menu === 'group') {
     showTab('Chats');
     $('groupName').scrollIntoView({ behavior: 'smooth' });
     $('groupName').focus();
   } else showTab(b.dataset.menu);
 });
-$('headerCamera').onclick = () => { showTab('Updates'); $('storyText').focus(); };
+$('headerCamera').onclick = () => openStoryComposer();
 $('attachBtn').onclick = () => setShown($('attachRow'), $('attachRow').hidden, 'flex');
 $('chatSearch').addEventListener('input', () => renderChats());
 
@@ -597,6 +598,23 @@ window.togglePin = (ev, id) => {
   renderChats();
 };
 
+function renderUpdatesGroups() {
+  const el = $('updatesGroups');
+  if (!el || !me) return;
+  const groups = conversations.filter(c => c.type === 'group')
+    .sort((x, y) => new Date(y.lastMessage?.created_at || 0) - new Date(x.lastMessage?.created_at || 0));
+  el.innerHTML = groups.map(c => `
+    <div class="item clickable" onclick="openChat('${c.id}')">
+     ${avatarHtml(chatName(c))}
+     <span class="grow"><span class="name">${esc(chatName(c))}</span>
+     <span class="preview" style="display:block">${(c.memberProfiles || []).length} members${c.lastMessage ? ' · ' + esc(previewOf(c.lastMessage)) : ''}</span></span>
+     <span class="unread-wrap">
+      <span class="time ${c.unread ? 'unread-time' : ''}">${fmtTime(c.lastMessage?.created_at)}</span>
+      ${c.unread ? `<span class="badge">${c.unread}</span>` : ''}
+     </span>
+    </div>`).join('')
+    || '<p class="empty">No groups yet. Tap New group below to make one.</p>';
+}
 function renderChats() {
   const q = ($('chatSearch').value || '').trim().toLowerCase();
   const pins = pinnedIds();
@@ -623,6 +641,7 @@ function renderChats() {
      </span>
     </div>`;
   }).join('') || `<p class="empty">${q ? 'No chats found.' : 'No chats yet. Tap the green button to start chatting.'}</p>`;
+  renderUpdatesGroups();
 }
 
 window.callFriend = async (userId, video) => {
@@ -835,27 +854,45 @@ $('voiceMsgBtn').onclick = async () => {
   }
 };
 
-// --------------------------------------------------------- stories/channels
+// ------------------------------------------------- status (stories) + groups
+// Updates tab = Status on top, Groups below (Ismail: no Channels there;
+// Channels live in the three-dot menu only).
+let storiesData = [], storyIndex = 0, storyTimer = null, storyFile = null;
 async function loadStoriesChannels() {
   if (!me) return;
   try {
     let storyRes = await sb.from('stories')
-      .select('id,body,created_at, author:profiles!stories_user_id_fkey(id,username,display_name,settings)')
+      .select('id,user_id,body,media_path,created_at, author:profiles!stories_user_id_fkey(id,username,display_name,settings)')
       .gt('expires_at', new Date().toISOString())
       .order('created_at', { ascending: false }).limit(50);
     if (storyRes.error) storyRes = await sb.from('stories')
-      .select('id,body,created_at, author:profiles!stories_user_id_fkey(id,username,display_name)')
+      .select('id,user_id,body,media_path,created_at, author:profiles!stories_user_id_fkey(id,username,display_name)')
       .gt('expires_at', new Date().toISOString())
       .order('created_at', { ascending: false }).limit(50);
-    const stories = (storyRes.data || []).filter(st =>
+    storiesData = (storyRes.data || []).filter(st =>
       !window.irStatusVisible || irStatusVisible(st.author));
-    $('stories').innerHTML = (stories || []).map(s => `
-      <div class="story" title="${esc(s.body)}">
-       <div class="ring">${avatarHtml(nameOf(s.author))}</div>
-       <span class="sname">${esc(nameOf(s.author))}</span>
-       <span class="stext">${esc(s.body)}</span>
-      </div>`
-    ).join('') || '<p class="empty">No stories yet.</p>';
+    const mine = storiesData.filter(st => st.user_id === me.id);
+    const photo = myPhoto();
+    const myStatus = `
+      <div class="story my-status" onclick="openStoryComposer()" title="Add status">
+       <div class="ring ${mine.length ? '' : 'no-ring'}">
+        <div class="avatar">${photo ? `<img src="${esc(photo)}" alt="">` : esc(nameOf(me)[0].toUpperCase())}</div>
+        <span class="story-plus">+</span>
+       </div>
+       <span class="sname">My status</span>
+       <span class="stext">${mine.length ? 'Tap to add more' : 'Tap to add status'}</span>
+      </div>`;
+    const others = storiesData.filter(st => st.user_id !== me.id);
+    $('stories').innerHTML = myStatus + others.map(st => {
+      const i = storiesData.indexOf(st);
+      return `
+      <div class="story" onclick="openStory(${i})" title="${esc(st.body || 'Status')}">
+       <div class="ring">${avatarHtml(nameOf(st.author))}</div>
+       <span class="sname">${esc(nameOf(st.author))}</span>
+       <span class="stext">${esc(st.body || (st.media_path ? '📷 Photo/video' : ''))}</span>
+      </div>`;
+    }).join('') + (others.length ? '' : '<p class="empty story-empty">No friend status yet.</p>');
+    renderUpdatesGroups();
 
     const [{ data: chs }, { data: mems }] = await Promise.all([
       sb.from('channels').select('id,name,description,owner_id')
@@ -878,13 +915,127 @@ async function loadStoriesChannels() {
   } catch (e) { showError(e); }
 }
 
+window.openStoryComposer = () => {
+  $('storyComposer').hidden = false;
+  $('storyMsg').textContent = '';
+};
+function closeStoryComposer() { $('storyComposer').hidden = true; }
+$('storyComposerBack').onclick = closeStoryComposer;
+$('channelsBack').onclick = () => { $('channelsView').hidden = true; };
+$('updatesNewGroup').onclick = () => {
+  showTab('Chats');
+  $('groupName').scrollIntoView({ behavior: 'smooth' });
+  $('groupName').focus();
+};
+function pickStoryFile(file) {
+  storyFile = file || null;
+  const prev = $('storyPreview');
+  if (!file) { prev.textContent = 'Write something, or add a photo/video'; return; }
+  const url = URL.createObjectURL(file);
+  prev.innerHTML = file.type.startsWith('video/')
+    ? `<video src="${url}" controls playsinline style="max-width:100%;border-radius:12px"></video>`
+    : `<img src="${url}" alt="Status preview" style="max-width:100%;border-radius:12px">`;
+}
+$('storyCamera').onchange = () => pickStoryFile($('storyCamera').files[0]);
+$('storyFile').onchange = () => pickStoryFile($('storyFile').files[0]);
+
 $('postStory').onclick = async () => {
   const body = $('storyText').value.trim();
-  if (!body) return;
-  const { error } = await sb.from('stories').insert({ user_id: me.id, body });
-  if (error) return showError(error);
-  $('storyText').value = '';
-  loadStoriesChannels();
+  if (!body && !storyFile) {
+    $('storyMsg').textContent = 'Write something or add a photo/video first.';
+    return;
+  }
+  $('postStory').disabled = true;
+  try {
+    let mediaPath = null;
+    if (storyFile) {
+      if (storyFile.size > 10 * 1024 * 1024) throw new Error('File is too big (max 10 MB).');
+      const ext = (storyFile.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
+      mediaPath = `${me.id}/story-${Date.now()}.${ext || 'jpg'}`;
+      const { error } = await sb.storage.from('media')
+        .upload(mediaPath, storyFile, { contentType: storyFile.type || undefined });
+      if (error) throw error;
+    }
+    const { error } = await sb.from('stories')
+      .insert({ user_id: me.id, body: body || '', media_path: mediaPath });
+    if (error) throw error;
+    $('storyText').value = '';
+    pickStoryFile(null);
+    $('storyCamera').value = ''; $('storyFile').value = '';
+    closeStoryComposer();
+    showTab('Updates');
+    await loadStoriesChannels();
+  } catch (e) {
+    $('storyMsg').textContent = e.message;
+  } finally {
+    $('postStory').disabled = false;
+  }
+};
+
+window.openStory = async index => {
+  if (!storiesData.length) return;
+  storyIndex = Math.max(0, Math.min(index, storiesData.length - 1));
+  const st = storiesData[storyIndex];
+  $('storyViewer').hidden = false;
+  $('storyViewerName').textContent = nameOf(st.author);
+  $('storyViewerTime').textContent = fmtTime(st.created_at);
+  $('storyViewerAvatar').outerHTML =
+    avatarHtml(nameOf(st.author)).replace('class="avatar"', 'id="storyViewerAvatar" class="avatar"');
+  $('storyReply').value = '';
+  $('storyReply').placeholder = st.user_id === me.id
+    ? 'Your status' : 'Reply to ' + nameOf(st.author) + '…';
+  $('storyReplyBar').style.display = st.user_id === me.id ? 'none' : 'flex';
+  let inner = st.body ? `<div class="story-text">${esc(st.body)}</div>` : '';
+  if (st.media_path) {
+    const url = await signedUrl(st.media_path);
+    const isVideo = /\.(mp4|webm|mov|m4v)$/i.test(st.media_path);
+    inner = (url
+      ? (isVideo
+        ? `<video src="${esc(url)}" autoplay controls playsinline></video>`
+        : `<img src="${esc(url)}" alt="Status">`)
+      : '<div class="story-text">Media</div>') + inner;
+  }
+  $('storyViewerBody').innerHTML = inner || '<div class="story-text">Status</div>';
+  const bar = $('storyProgress');
+  bar.style.transition = 'none'; bar.style.width = '0%';
+  requestAnimationFrame(() => {
+    bar.style.transition = 'width 5s linear'; bar.style.width = '100%';
+  });
+  clearTimeout(storyTimer);
+  storyTimer = setTimeout(() => {
+    if (storyIndex < storiesData.length - 1) openStory(storyIndex + 1);
+    else closeStoryViewer();
+  }, 5000);
+};
+function closeStoryViewer() {
+  clearTimeout(storyTimer);
+  $('storyViewer').hidden = true;
+}
+$('storyViewerClose').onclick = closeStoryViewer;
+$('storyViewerBody').onclick = e => {
+  if (e.target.closest('video')) return;
+  const r = $('storyViewerBody').getBoundingClientRect();
+  if (e.clientX - r.left < r.width / 3) {
+    if (storyIndex > 0) openStory(storyIndex - 1);
+  } else if (storyIndex < storiesData.length - 1) openStory(storyIndex + 1);
+  else closeStoryViewer();
+};
+$('storyReplySend').onclick = async () => {
+  const text = $('storyReply').value.trim();
+  const st = storiesData[storyIndex];
+  if (!text || !st || st.user_id === me.id) return;
+  try {
+    const { data, error } = await sb.rpc('create_direct_conversation', { other_id: st.user_id });
+    if (error) throw error;
+    const { error: mErr } = await sb.from('messages').insert({
+      conversation_id: data, sender_id: me.id, kind: 'text',
+      body: '↩ Status reply: ' + text
+    });
+    if (mErr) throw mErr;
+    closeStoryViewer();
+    await refresh();
+    openChat(data);
+  } catch (e) { showError(e); }
 };
 
 $('createChannel').onclick = async () => {

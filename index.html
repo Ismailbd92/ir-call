@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>IR Call — Chat</title>
 <style>[hidden]{display:none!important}</style>
-<link rel="stylesheet" href="styles.css?v=12">
+<link rel="stylesheet" href="styles.css?v=13">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b7a6e">
 <meta name="mobile-web-app-capable" content="yes">
@@ -90,6 +90,7 @@
     <button type="button" data-menu="Settings">Settings</button>
     <button type="button" data-menu="group">New group</button>
     <button type="button" data-menu="Contacts">Find friends</button>
+    <button type="button" data-menu="Channels">Channels</button>
     <button type="button" data-menu="logout">Log out</button>
    </div>
   </header>
@@ -109,21 +110,16 @@
    </div>
   </div>
 
-  <!-- Updates tab: stories + channels -->
+  <!-- Updates tab: Status (stories) + Groups. Channels live in the menu. -->
   <div id="viewUpdates" class="view" hidden>
    <h2 class="section">Status</h2>
    <div id="storiesRow">
     <div id="stories" class="stories"></div>
-    <div class="row story-add">
-     <input id="storyText" placeholder="Write your story">
-     <button id="postStory" class="primary small">Post</button>
-    </div>
    </div>
-   <h2 class="section">Channels</h2>
-   <div id="channels" class="list"></div>
-   <div class="pad row">
-    <input id="channelName" placeholder="New channel name">
-    <button id="createChannel" class="primary small">Create</button>
+   <h2 class="section">Groups</h2>
+   <div id="updatesGroups" class="list"></div>
+   <div class="pad">
+    <button id="updatesNewGroup" class="primary wide" type="button">＋ New group</button>
    </div>
   </div>
 
@@ -238,6 +234,66 @@
  </section>
 </main>
 
+<!-- Channels (from three-dot menu only) -->
+<div id="channelsView" hidden>
+ <header class="overlay-bar">
+  <button id="channelsBack" class="iconbtn" aria-label="Back" type="button">
+   <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+  </button>
+  <div class="chat-head-text"><div class="overlay-title">Channels</div></div>
+ </header>
+ <div class="overlay-body">
+  <div id="channels" class="list"></div>
+  <div class="pad row">
+   <input id="channelName" placeholder="New channel name">
+   <button id="createChannel" class="primary small" type="button">Create</button>
+  </div>
+ </div>
+</div>
+
+<!-- Story composer -->
+<div id="storyComposer" hidden>
+ <header class="overlay-bar">
+  <button id="storyComposerBack" class="iconbtn" aria-label="Back" type="button">
+   <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+  </button>
+  <div class="chat-head-text"><div class="overlay-title">My status</div></div>
+ </header>
+ <div class="overlay-body pad">
+  <div id="storyPreview" class="story-preview">Write something, or add a photo/video</div>
+  <label>Status text<input id="storyText" placeholder="Write your status"></label>
+  <div class="row" style="margin-top:12px">
+   <label class="ghost small" style="flex:1;text-align:center;cursor:pointer;padding:11px;border-radius:24px">
+    📷 Camera<input id="storyCamera" type="file" accept="image/*,video/*" capture="environment" hidden></label>
+   <label class="ghost small" style="flex:1;text-align:center;cursor:pointer;padding:11px;border-radius:24px">
+    🖼️ Photo / video<input id="storyFile" type="file" accept="image/*,video/*" hidden></label>
+  </div>
+  <button id="postStory" class="primary wide" type="button">Post status</button>
+  <p id="storyMsg" class="note"></p>
+  <p class="note">Status disappears after 24 hours. Who sees it: Settings → Privacy → Status.</p>
+ </div>
+</div>
+
+<!-- Full-screen story viewer -->
+<div id="storyViewer" hidden>
+ <div id="storyProgressWrap"><div id="storyProgress"></div></div>
+ <header id="storyViewerBar">
+  <div id="storyViewerAvatar" class="avatar">?</div>
+  <div class="chat-head-text">
+   <div id="storyViewerName">Status</div>
+   <div id="storyViewerTime" class="chat-status"></div>
+  </div>
+  <button id="storyViewerClose" class="iconbtn" aria-label="Close" type="button">✕</button>
+ </header>
+ <div id="storyViewerBody"></div>
+ <div id="storyReplyBar">
+  <input id="storyReply" placeholder="Reply to status…">
+  <button id="storyReplySend" class="roundbtn send" aria-label="Send reply" type="button">
+   <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M3 20v-6l8-2-8-2V4l19 8-19 8z"/></svg>
+  </button>
+ </div>
+</div>
+
 <!-- Settings (WhatsApp-style) -->
 <div id="settingsView" hidden>
  <header id="settingsBar">
@@ -312,10 +368,10 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="config.js?v=12"></script>
-<script src="app.js?v=12"></script>
-<script src="calls.js?v=12"></script>
-<script src="settings.js?v=12"></script>
+<script src="config.js?v=13"></script>
+<script src="app.js?v=13"></script>
+<script src="calls.js?v=13"></script>
+<script src="settings.js?v=13"></script>
 <script>
 if('serviceWorker' in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!swReloaded){swReloaded=true;location.reload();}});window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{});});}
 </script>
