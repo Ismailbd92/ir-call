@@ -163,7 +163,7 @@ document.querySelectorAll('#menuDrop button').forEach(b => b.onclick = () => {
     openNewGroup();
   } else showTab(b.dataset.menu);
 });
-$('headerCamera').onclick = () => openStoryComposer();
+$('headerCamera').onclick = () => openAddStatusSheet();
 $('attachBtn').onclick = () => setShown($('attachRow'), $('attachRow').hidden, 'flex');
 $('chatSearch').addEventListener('input', () => renderChats());
 
@@ -984,7 +984,7 @@ async function loadStoriesChannels() {
     const mine = storiesData.filter(st => st.user_id === me.id);
     const photo = myPhoto();
     const myStatus = `
-      <div class="item clickable add-status" onclick="openStoryComposer()">
+      <div class="item clickable add-status" onclick="openAddStatusSheet()">
        <span class="add-status-av">${photo ? `<img src="${esc(photo)}" alt="">` : `<span class="person-ic"><span class="ir-ic" data-ic="contact"></span></span>`}<span class="story-plus">+</span></span>
        <span class="grow"><span class="name">Add status</span>
        <span class="preview" style="display:block">${mine.length ? 'Tap to add more' : 'Last photo you took?'}</span></span>
@@ -1027,8 +1027,11 @@ async function loadStoriesChannels() {
 let storyBg = '#0b7a6e', storyFont = 'sans', storyPrivacy = 'friends';
 const STORY_BGS = ['#0b7a6e','#7c3aed','#db2777','#ea580c','#2563eb','#111827','#b45309','#047857','#be123c','#4338ca'];
 const STORY_FONTS = { sans:'system-ui,sans-serif', serif:'Georgia,serif', bold:'system-ui,sans-serif', mono:'ui-monospace,monospace' };
+let storyMusic = '';
 function storyStylePrefix() {
-  return storyFile ? '' : `[[bg=${storyBg};font=${storyFont}]]`;
+  const m = storyMusic ? `;music=${storyMusic}` : '';
+  return storyFile ? (storyMusic ? `[[music=${storyMusic}]]` : '')
+    : `[[bg=${storyBg};font=${storyFont}${m}]]`;
 }
 function paintStoryComposer() {
   const stage = $('storyStage'); if (!stage) return;
@@ -1108,6 +1111,8 @@ function pickStoryFile(file) {
   prev.hidden = false;
   prev.innerHTML = file.type.startsWith('video/')
     ? `<video src="${url}" controls playsinline></video>`
+    : file.type.startsWith('audio/')
+    ? `<div class="story-voice-wrap"><span class="as-circle">♪</span><audio src="${url}" controls></audio></div>`
     : `<img src="${url}" alt="Status preview">`;
   $('storyStage').style.background = '#000';
 }
@@ -1134,11 +1139,11 @@ $('postStory').onclick = async () => {
         .upload(mediaPath, storyFile, { contentType: storyFile.type || undefined });
       if (error) throw error;
     }
-    const body = storyFile ? caption : storyStylePrefix() + caption;
+    const body = storyStylePrefix() + caption;
     const { error } = await sb.from('stories')
       .insert({ user_id: me.id, body, media_path: mediaPath });
     if (error) throw error;
-    $('storyText').value = '';
+    $('storyText').value = ''; storyMusic = '';
     pickStoryFile(null);
     $('storyCamera').value = ''; $('storyFile').value = '';
     closeStoryComposer();
@@ -1164,20 +1169,27 @@ window.openStory = async index => {
   $('storyReply').placeholder = st.user_id === me.id
     ? 'Your status' : 'Reply to ' + nameOf(st.author) + '…';
   $('storyReplyBar').style.display = st.user_id === me.id ? 'none' : 'flex';
-  let stBody = st.body || '', stStyle = '';
-  const sm = stBody.match(/^\[\[bg=([^;\]]+);font=(\w+)\]\]([\s\S]*)$/);
-  if (sm) { stBody = sm[3]; stStyle = ` style="background:${esc(sm[1])};font-family:${{sans:'system-ui',serif:'Georgia,serif',bold:'system-ui',mono:'monospace'}[sm[2]] || 'system-ui'};${sm[2]==='bold'?'font-weight:800':''}"`; }
+  let stBody = st.body || '', stStyle = '', stMusic = '';
+  const sm = stBody.match(/^\[\[(?:bg=([^;\]]+);font=(\w+)(?:;music=(\w+))?|music=(\w+))\]\]([\s\S]*)$/);
+  if (sm) { stBody = sm[5]; stMusic = sm[3] || sm[4] || '';
+    if (sm[1]) stStyle = ` style="background:${esc(sm[1])};font-family:${{sans:'system-ui',serif:'Georgia,serif',bold:'system-ui',mono:'monospace'}[sm[2]] || 'system-ui'};${sm[2]==='bold'?'font-weight:800':''}"`; }
   let inner = stBody ? `<div class="story-text"${st.media_path ? '' : stStyle}>${esc(stBody)}</div>` : '';
   if (st.media_path) {
     const url = await signedUrl(st.media_path);
-    const isVideo = /\.(mp4|webm|mov|m4v)$/i.test(st.media_path);
+    const isVideo = /\.(mp4|mov|m4v)$/i.test(st.media_path) || (/\.webm$/i.test(st.media_path) && !/voice-/.test(st.media_path));
+    const isAudio = /\.(webm|m4a|mp3|ogg|wav|aac)$/i.test(st.media_path) && !isVideo;
     inner = (url
-      ? (isVideo
+      ? (isAudio
+        ? `<div class="story-voice-wrap"><span class="as-circle"><svg viewBox="0 0 24 24" width="44" height="44" fill="currentColor"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0h-2a4 4 0 0 1-8 0z"/><path d="M11 17h2v4h-2z"/></svg></span><audio src="${esc(url)}" autoplay controls></audio></div>`
+        : isVideo
         ? `<video src="${esc(url)}" autoplay controls playsinline></video>`
         : `<img src="${esc(url)}" alt="Status">`)
       : '<div class="story-text">Media</div>') + inner;
   }
+  if (stMusic && window.STATUS_MUSIC && STATUS_MUSIC[stMusic])
+    inner += `<div class="story-music-tag">♪ ${esc(STATUS_MUSIC[stMusic].label)}</div>`;
   $('storyViewerBody').innerHTML = inner || '<div class="story-text">Status</div>';
+  if (window.statusMusicPlay) statusMusicPlay(stMusic);
   const bar = $('storyProgress');
   bar.style.transition = 'none'; bar.style.width = '0%';
   requestAnimationFrame(() => {
@@ -1190,6 +1202,7 @@ window.openStory = async index => {
   }, 5000);
 };
 function closeStoryViewer() {
+  if (window.statusMusicStop) statusMusicStop();
   clearTimeout(storyTimer);
   $('storyViewer').hidden = true;
 }
@@ -1218,6 +1231,213 @@ $('storyReplySend').onclick = async () => {
     await refresh();
     openChat(data);
   } catch (e) { showError(e); }
+};
+
+// ---- Add status bottom sheet: Text / Music / Layout / Voice + gallery ----
+// Own generated music tracks (WebAudio melodies, no copyrighted audio).
+const STATUS_MUSIC = {
+  sunrise: { label: 'Sunrise Melody', type: 'triangle', notes: [[261.63,0,.5],[329.63,.5,.5],[392,1,.5],[523.25,1.5,.9],[392,2.5,.5],[440,3,.5],[523.25,3.5,1.1]] },
+  river:   { label: 'River Flow', type: 'sine', notes: [[293.66,0,.8],[369.99,.7,.8],[440,1.4,.8],[369.99,2.1,.8],[293.66,2.8,.8],[246.94,3.5,1.2]] },
+  happyDay:{ label: 'Happy Day', type: 'sine', notes: [[523.25,0,.3],[659.25,.32,.3],[783.99,.64,.3],[1046.5,.96,.5],[783.99,1.55,.3],[880,1.87,.3],[783.99,2.19,.7]] },
+  nightSky:{ label: 'Night Sky', type: 'sine', notes: [[440,0,1.1],[523.25,.9,1.1],[659.25,1.8,1.3],[587.33,3,1.1],[440,4,1.5]] },
+  garden:  { label: 'Garden Breeze', type: 'triangle', notes: [[329.63,0,.45],[392,.45,.45],[493.88,.9,.45],[587.33,1.35,.7],[493.88,2.1,.45],[392,2.55,.45],[329.63,3,.9]] },
+  celebration:{ label: 'Celebration', type: 'triangle', notes: [[392,0,.28],[523.25,.3,.28],[659.25,.6,.28],[783.99,.9,.5],[659.25,1.5,.28],[783.99,1.8,.28],[1046.5,2.1,.8]] }
+};
+window.STATUS_MUSIC = STATUS_MUSIC;
+let asCtx = null, asMusicTimer = null, asPlaying = '';
+function asAudio() {
+  if (!asCtx) asCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (asCtx.state === 'suspended') asCtx.resume();
+  return asCtx;
+}
+function asPlayOnce(id, vol) {
+  const m = STATUS_MUSIC[id]; if (!m) return 0;
+  const ctx = asAudio(), t0 = ctx.currentTime + 0.03;
+  m.notes.forEach(([f, st, dur]) => {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = m.type; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t0 + st);
+    g.gain.exponentialRampToValueAtTime(vol || 0.32, t0 + st + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + st + dur);
+    o.connect(g).connect(ctx.destination);
+    o.start(t0 + st); o.stop(t0 + st + dur + 0.05);
+  });
+  return Math.max(...m.notes.map(n => n[1] + n[2]));
+}
+window.statusMusicStop = () => { clearInterval(asMusicTimer); asMusicTimer = null; asPlaying = ''; };
+window.statusMusicPlay = id => {
+  statusMusicStop();
+  if (!id || !STATUS_MUSIC[id]) return;
+  asPlaying = id;
+  const dur = asPlayOnce(id, 0.3);
+  asMusicTimer = setInterval(() => { if (asPlaying === id) asPlayOnce(id, 0.3); }, (dur + 0.4) * 1000);
+};
+
+let asMode = '', asFiles = [], asSelected = new Set(), asMulti = false;
+window.openAddStatusSheet = () => {
+  $('addStatusSheet').hidden = false;
+  asRenderMusic(); asRenderGrid();
+};
+window.closeAddStatusSheet = () => {
+  $('addStatusSheet').hidden = true;
+  if (asVoiceRec && asVoiceRec.state === 'recording') asVoiceRec.stop();
+  if (!storyMusic) statusMusicStop();
+};
+window.asChoose = mode => {
+  asMode = mode;
+  document.querySelectorAll('.as-opt').forEach(b => b.classList.remove('sel'));
+  $('asMusicPanel').hidden = mode !== 'music';
+  $('asVoicePanel').hidden = mode !== 'voice';
+  if (mode === 'text') { closeAddStatusSheet(); openStoryComposer('text'); return; }
+  if (mode === 'music') $('asOptMusic').classList.add('sel');
+  if (mode === 'layout') {
+    $('asOptLayout').classList.add('sel');
+    asMulti = true; $('asMultiBtn').classList.add('on');
+    $('asGridHint').textContent = 'Layout: pick 2–4 photos, then tap Next.';
+    if (!asFiles.length) $('asFiles').click();
+  }
+  asRenderGrid();
+};
+function asRenderMusic() {
+  $('asMusicList').innerHTML = Object.entries(STATUS_MUSIC).map(([id, m]) => `
+   <button type="button" class="as-track ${storyMusic === id ? 'sel' : ''}" onclick="asPickMusic('${id}')">
+    <span class="as-note">♪</span>
+    <span class="grow"><b>${esc(m.label)}</b><small>${storyMusic === id ? 'Selected — plays in your status' : 'Tap to hear & select'}</small></span>
+    <span>${storyMusic === id ? '✓' : '▶'}</span></button>`).join('');
+}
+window.asPickMusic = id => {
+  storyMusic = storyMusic === id ? '' : id;
+  asRenderMusic();
+  if (storyMusic) statusMusicPlay(id); else statusMusicStop();
+  $('asMusicHint').textContent = storyMusic
+    ? 'Music added. Now pick a photo below, or tap Text.'
+    : 'Pick a track, then choose a photo below — or tap Text for a music text status.';
+};
+window.asToggleMulti = () => {
+  asMulti = !asMulti;
+  $('asMultiBtn').classList.toggle('on', asMulti);
+  if (!asMulti && asSelected.size > 1) {
+    const first = [...asSelected][0]; asSelected = new Set([first]);
+  }
+  asRenderGrid();
+};
+function asRenderGrid() {
+  const grid = $('asGrid'); if (!grid) return;
+  const filter = ($('asFilter') || {}).value || 'all';
+  const camTile = `<button type="button" class="as-tile" onclick="document.getElementById('asCamFile').click()">
+    <span class="as-cam-ic"><svg viewBox="0 0 24 24" width="34" height="34" fill="currentColor"><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zm8 2a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/></svg></span>Camera</button>`;
+  const galTile = `<button type="button" class="as-tile" onclick="document.getElementById('asFiles').click()">
+    <span class="as-cam-ic"><svg viewBox="0 0 24 24" width="34" height="34" fill="currentColor"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="8.5" cy="10" r="1.8" fill="#fff"/><path d="M5 17l4.5-4.5 3 3L16 12l3 3v2a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z" fill="#fff"/></svg></span>Gallery</button>`;
+  const tiles = asFiles.map((f, i) => {
+    if (filter !== 'all' && !f.type.startsWith(filter + '/')) return '';
+    const sel = asSelected.has(i);
+    const order = sel ? [...asSelected].indexOf(i) + 1 : '';
+    const media = f.type.startsWith('video/')
+      ? `<video src="${f._url}" muted playsinline preload="metadata"></video><span class="as-vid-badge">▶ Video</span>`
+      : `<img src="${f._url}" alt="">`;
+    return `<button type="button" class="as-tile ${sel ? 'sel' : ''}" onclick="asTapFile(${i})">${media}${sel ? `<span class="as-check">${asMulti ? order : '✓'}</span>` : ''}</button>`;
+  }).join('');
+  grid.innerHTML = camTile + tiles + galTile;
+  $('asSelCount').textContent = asSelected.size ? asSelected.size + ' selected' : '';
+  $('asNext').hidden = !asSelected.size;
+  $('asNext').textContent = asMode === 'layout' ? 'Make layout ›' : 'Next ›';
+}
+window.asRenderGrid = asRenderGrid;
+window.asTapFile = i => {
+  if (asMulti || asMode === 'layout') {
+    if (asSelected.has(i)) asSelected.delete(i);
+    else {
+      if (asMode === 'layout' && asSelected.size >= 4) { $('asGridHint').textContent = 'Layout takes up to 4 photos.'; return; }
+      asSelected.add(i);
+    }
+    asRenderGrid();
+  } else {
+    asSelected = new Set([i]); asNext();
+  }
+};
+$('asFiles').onchange = () => {
+  [...$('asFiles').files].forEach(f => { f._url = URL.createObjectURL(f); asFiles.unshift(f); });
+  $('asFiles').value = '';
+  if (asFiles.length && !asMulti && asMode !== 'layout') asSelected = new Set([0]);
+  asRenderGrid();
+};
+$('asCamFile').onchange = () => {
+  const f = $('asCamFile').files[0]; $('asCamFile').value = '';
+  if (!f) return;
+  f._url = URL.createObjectURL(f); asFiles.unshift(f);
+  asSelected = new Set([0]); asNext();
+};
+async function asCollage(files) {
+  const W = 1080, H = 1920, cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const cx = cv.getContext('2d'); cx.fillStyle = '#111'; cx.fillRect(0, 0, W, H);
+  const imgs = await Promise.all(files.map(f => new Promise((res, rej) => {
+    const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = f._url;
+  })));
+  const cells = imgs.length === 2 ? [[0,0,W,H/2],[0,H/2,W,H/2]]
+    : imgs.length === 3 ? [[0,0,W,H/2],[0,H/2,W/2,H/2],[W/2,H/2,W/2,H/2]]
+    : [[0,0,W/2,H/2],[W/2,0,W/2,H/2],[0,H/2,W/2,H/2],[W/2,H/2,W/2,H/2]];
+  imgs.forEach((im, i) => {
+    const [x, y, w, h] = cells[i], sc = Math.max(w / im.width, h / im.height);
+    const dw = im.width * sc, dh = im.height * sc;
+    cx.save(); cx.beginPath(); cx.rect(x + 3, y + 3, w - 6, h - 6); cx.clip();
+    cx.drawImage(im, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh); cx.restore();
+  });
+  return new Promise(res => cv.toBlob(b =>
+    res(new File([b], 'layout-status.jpg', { type: 'image/jpeg' })), 'image/jpeg', 0.9));
+}
+window.asNext = async () => {
+  const picked = [...asSelected].map(i => asFiles[i]).filter(Boolean);
+  if (!picked.length) return;
+  closeAddStatusSheet();
+  openStoryComposer('media');
+  if (asMode === 'layout' && picked.length >= 2) {
+    try { pickStoryFile(await asCollage(picked.slice(0, 4))); }
+    catch { pickStoryFile(picked[0]); }
+  } else pickStoryFile(picked[0]);
+  if (picked.length > 1 && asMode !== 'layout')
+    $('storyMsg').textContent = 'First photo added. Use Layout for a collage of ' + picked.length + ' photos.';
+};
+
+// Voice status recording
+let asVoiceRec = null, asVoiceChunks = [], asVoiceBlob = null, asVoiceTimer = null, asVoiceStart = 0;
+window.asVoiceToggle = async () => {
+  if (asVoiceRec && asVoiceRec.state === 'recording') { asVoiceRec.stop(); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    asVoiceChunks = []; asVoiceBlob = null;
+    asVoiceRec = new MediaRecorder(stream);
+    asVoiceRec.ondataavailable = e => { if (e.data.size) asVoiceChunks.push(e.data); };
+    asVoiceRec.onstop = () => {
+      stream.getTracks().forEach(t => t.stop());
+      clearInterval(asVoiceTimer);
+      asVoiceBlob = new Blob(asVoiceChunks, { type: asVoiceRec.mimeType || 'audio/webm' });
+      const prev = $('asVoicePrev');
+      prev.src = URL.createObjectURL(asVoiceBlob); prev.hidden = false;
+      $('asVoicePost').hidden = false;
+      $('asVoiceBtn').classList.remove('rec');
+      $('asVoiceState').textContent = 'Recorded. Listen, then use it.';
+    };
+    asVoiceRec.start();
+    asVoiceStart = Date.now();
+    $('asVoiceBtn').classList.add('rec');
+    $('asVoiceState').textContent = 'Recording… tap to stop';
+    $('asVoicePost').hidden = true; $('asVoicePrev').hidden = true;
+    asVoiceTimer = setInterval(() => {
+      const s = Math.floor((Date.now() - asVoiceStart) / 1000);
+      $('asVoiceTime').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+      if (s >= 60 && asVoiceRec.state === 'recording') asVoiceRec.stop();
+    }, 250);
+  } catch { $('asVoiceState').textContent = 'Microphone not allowed.'; }
+};
+window.asVoiceUse = () => {
+  if (!asVoiceBlob) return;
+  const ext = /mp4|m4a/.test(asVoiceBlob.type) ? 'm4a' : 'webm';
+  const file = new File([asVoiceBlob], 'voice-status.' + ext, { type: asVoiceBlob.type });
+  closeAddStatusSheet();
+  openStoryComposer('media');
+  pickStoryFile(file);
+  $('storyMsg').textContent = 'Voice status ready — tap send to post.';
 };
 
 $('createChannel').onclick = async () => {

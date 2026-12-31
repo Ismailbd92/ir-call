@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>IR Call — Chat</title>
 <style>[hidden]{display:none!important}</style>
-<link rel="stylesheet" href="styles.css?v=21">
+<link rel="stylesheet" href="styles.css?v=22">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b7a6e">
 <meta name="mobile-web-app-capable" content="yes">
@@ -127,8 +127,8 @@
    <div id="updatesGroups" hidden></div>
    <button id="updatesNewGroup" hidden type="button"></button>
    <div class="updates-fabs">
-    <button id="statusPencil" class="fab-small" type="button" aria-label="Text status" onclick="openStoryComposer('text')"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M3 17.2V21h3.8L17.9 9.9l-3.8-3.8L3 17.2zM20.7 7a2.4 2.4 0 0 0-3.4-3.4L15 5.9l3.8 3.8 1.9-2.7z"/></svg></button>
-    <button id="statusCamera" class="fab-green" type="button" aria-label="Camera status" onclick="openStoryComposer('camera')"><svg viewBox="0 0 24 24" width="26" height="26" fill="#fff"><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zm8 2a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/><path d="M18.5 3v3M17 4.5h3" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+    <button id="statusPencil" class="fab-small" type="button" aria-label="Text status" onclick="openAddStatusSheet()"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M3 17.2V21h3.8L17.9 9.9l-3.8-3.8L3 17.2zM20.7 7a2.4 2.4 0 0 0-3.4-3.4L15 5.9l3.8 3.8 1.9-2.7z"/></svg></button>
+    <button id="statusCamera" class="fab-green" type="button" aria-label="Camera status" onclick="openAddStatusSheet()"><svg viewBox="0 0 24 24" width="26" height="26" fill="#fff"><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zm8 2a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/><path d="M18.5 3v3M17 4.5h3" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg></button>
    </div>
   </div>
 
@@ -298,6 +298,53 @@
  </div>
 </div>
 
+<!-- Add status bottom sheet (Ismail screenshot: Text/Music/Layout/Voice + gallery) -->
+<div id="addStatusSheet" hidden>
+ <div class="as-backdrop" onclick="closeAddStatusSheet()"></div>
+ <div class="as-sheet" role="dialog" aria-label="Add status">
+  <div class="as-handle"></div>
+  <header class="as-head">
+   <button class="as-x" type="button" aria-label="Close" onclick="closeAddStatusSheet()">✕</button>
+   <h3>Add status</h3><span class="as-head-sp"></span>
+  </header>
+  <div class="as-options">
+   <button type="button" class="as-opt" onclick="asChoose('text')"><span class="as-circle"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M3 17.2V21h3.8L17.9 9.9l-3.8-3.8L3 17.2zM20.7 7a2.4 2.4 0 0 0-3.4-3.4L15 5.9l3.8 3.8 1.9-2.7z"/></svg></span>Text</button>
+   <button type="button" class="as-opt" id="asOptMusic" onclick="asChoose('music')"><span class="as-circle"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M9 18.5A2.5 2.5 0 1 1 6.5 16c.54 0 1.04.17 1.5.47V5l11-2v12.5a2.5 2.5 0 1 1-2-2.45V6.2L9 7.8v10.7z"/></svg></span>Music</button>
+   <button type="button" class="as-opt" id="asOptLayout" onclick="asChoose('layout')"><span class="as-circle"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 12v8"/></svg></span>Layout</button>
+   <button type="button" class="as-opt" onclick="asChoose('voice')"><span class="as-circle"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0h-2a4 4 0 0 1-8 0z"/><path d="M11 17h2v4h-2z"/></svg></span>Voice</button>
+  </div>
+  <div id="asMusicPanel" class="as-panel" hidden>
+   <p class="as-panel-t">Choose music <small>(own IR Call tracks)</small></p>
+   <div id="asMusicList"></div>
+   <p class="as-hint" id="asMusicHint">Pick a track, then choose a photo below — or tap Text for a music text status.</p>
+  </div>
+  <div id="asVoicePanel" class="as-panel" hidden>
+   <p class="as-panel-t">Voice status</p>
+   <div class="as-voice-row">
+    <button type="button" id="asVoiceBtn" class="as-voice-btn" onclick="asVoiceToggle()" aria-label="Record voice status"><svg viewBox="0 0 24 24" width="28" height="28" fill="#fff"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0h-2a4 4 0 0 1-8 0z"/><path d="M11 17h2v4h-2z"/></svg></button>
+    <div class="grow"><div id="asVoiceState">Tap to record (max 60s)</div><div id="asVoiceTime" class="as-hint">0:00</div></div>
+   </div>
+   <audio id="asVoicePrev" controls hidden></audio>
+   <button type="button" id="asVoicePost" class="primary wide" hidden onclick="asVoiceUse()">Use voice status</button>
+  </div>
+  <div class="as-recents-row">
+   <label class="as-recents">Recents
+    <select id="asFilter" onchange="asRenderGrid()">
+     <option value="all">Recents ▾</option><option value="image">Photos</option><option value="video">Videos</option>
+    </select></label>
+   <span id="asSelCount" class="as-hint"></span>
+  </div>
+  <p class="as-hint as-grid-hint" id="asGridHint">Tap Gallery to pick photos/videos from your phone.</p>
+  <div id="asGrid" class="as-grid"></div>
+  <input id="asFiles" type="file" accept="image/*,video/*" multiple hidden>
+  <input id="asCamFile" type="file" accept="image/*,video/*" capture="environment" hidden>
+  <button type="button" id="asMultiBtn" class="as-multi" aria-label="Select multiple" title="Select multiple" onclick="asToggleMulti()">
+   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2" fill="#fff"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
+  </button>
+  <button type="button" id="asNext" class="as-next" hidden onclick="asNext()">Next ›</button>
+ </div>
+</div>
+
 <!-- Story composer (full screen) -->
 <div id="storyComposer" hidden>
  <div id="storyStage">
@@ -444,13 +491,13 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="icons.js?v=21"></script>
-<script src="config.js?v=21"></script>
-<script src="app.js?v=21"></script>
-<script src="calls.js?v=21"></script>
-<script src="settings.js?v=21"></script>
-<script src="features.js?v=21"></script>
-<script src="tools.js?v=21"></script>
+<script src="icons.js?v=22"></script>
+<script src="config.js?v=22"></script>
+<script src="app.js?v=22"></script>
+<script src="calls.js?v=22"></script>
+<script src="settings.js?v=22"></script>
+<script src="features.js?v=22"></script>
+<script src="tools.js?v=22"></script>
 <script>
 if('serviceWorker' in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!swReloaded){swReloaded=true;location.reload();}});window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{});});}
 </script>
