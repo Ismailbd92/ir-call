@@ -158,7 +158,7 @@ document.querySelectorAll('#menuDrop button').forEach(b => b.onclick = () => {
   $('menuDrop').hidden = true;
   if (b.dataset.menu === 'logout') $('logout').click();
   else if (b.dataset.menu === 'Settings') openSettings();
-  else if (b.dataset.menu === 'Channels') { $('channelsView').hidden = false; loadStoriesChannels(); }
+  else if (b.dataset.menu === 'Channels') { showTab('Updates'); loadStoriesChannels(); }
   else if (b.dataset.menu === 'group') {
     openNewGroup();
   } else showTab(b.dataset.menu);

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>IR Call — Chat</title>
 <style>[hidden]{display:none!important}</style>
-<link rel="stylesheet" href="styles.css?v=19">
+<link rel="stylesheet" href="styles.css?v=20">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b7a6e">
 <meta name="mobile-web-app-capable" content="yes">
@@ -117,11 +117,15 @@
    <div id="storiesRow">
     <div id="stories" class="stories"></div>
    </div>
-   <h2 class="section">Groups</h2>
-   <div id="updatesGroups" class="list"></div>
-   <div class="pad">
-    <button id="updatesNewGroup" class="primary wide" type="button">＋ New group</button>
+   <h2 class="section wa-head">Channels</h2>
+   <p class="channels-note">Stay updated on topics that matter to you. The channels you follow will appear here.</p>
+   <div id="channels" class="list"></div>
+   <div class="pad row">
+    <input id="channelName" placeholder="New channel name">
+    <button id="createChannel" class="primary small" type="button">Create</button>
    </div>
+   <div id="updatesGroups" hidden></div>
+   <button id="updatesNewGroup" hidden type="button"></button>
    <div class="updates-fabs">
     <button id="statusPencil" class="fab-small" type="button" aria-label="Text status" onclick="openStoryComposer('text')"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M3 17.2V21h3.8L17.9 9.9l-3.8-3.8L3 17.2zM20.7 7a2.4 2.4 0 0 0-3.4-3.4L15 5.9l3.8 3.8 1.9-2.7z"/></svg></button>
     <button id="statusCamera" class="fab-green" type="button" aria-label="Camera status" onclick="openStoryComposer('camera')"><svg viewBox="0 0 24 24" width="26" height="26" fill="#fff"><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zm8 2a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/><path d="M18.5 3v3M17 4.5h3" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -290,11 +294,7 @@
   <div class="chat-head-text"><div class="overlay-title">Channels</div></div>
  </header>
  <div class="overlay-body">
-  <div id="channels" class="list"></div>
-  <div class="pad row">
-   <input id="channelName" placeholder="New channel name">
-   <button id="createChannel" class="primary small" type="button">Create</button>
-  </div>
+  <p class="note pad">Channels are now in the Updates tab.</p>
  </div>
 </div>
 
@@ -444,12 +444,12 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="config.js?v=19"></script>
-<script src="app.js?v=19"></script>
-<script src="calls.js?v=19"></script>
-<script src="settings.js?v=19"></script>
-<script src="features.js?v=19"></script>
-<script src="tools.js?v=19"></script>
+<script src="config.js?v=20"></script>
+<script src="app.js?v=20"></script>
+<script src="calls.js?v=20"></script>
+<script src="settings.js?v=20"></script>
+<script src="features.js?v=20"></script>
+<script src="tools.js?v=20"></script>
 <script>
 if('serviceWorker' in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!swReloaded){swReloaded=true;location.reload();}});window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{});});}
 </script>

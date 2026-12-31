@@ -587,3 +587,5 @@ body.dark .settings-row b{color:#e9edef}
 #notesView{position:fixed;inset:0;z-index:58;background:#fff;display:flex;flex-direction:column}
 #notesView[hidden]{display:none!important}
 body.dark #notesView{background:#111b21}
+
+.channels-note{color:#667781;font-size:15px;line-height:1.5;margin:0 16px 10px}
