@@ -184,6 +184,7 @@ const RINGTONES = {
 };
 function ringtoneChoice() {
   const c = window.IRSettings && IRSettings.get('ringtone');
+  if (c === 'none') return 'none';
   return RINGTONES[c] ? c : 'brightMarimba';
 }
 function melodyDuration(choice) {
@@ -350,11 +351,13 @@ function startRing(kind) {
     }
     return;
   }
+  if (window.irInFocus && irInFocus()) return; // focus schedule: silent ring
   // Incoming: chosen MUSIC melody, loud, looping. ONE source only —
   // playing WebAudio + WAV together made a muddy tu-tu beep. WebAudio
   // when unlocked; WAV loop only as fallback when context is blocked.
   const ctxReady = ringCtx && ringCtx.state === 'running';
-  if (ctxReady) {
+  if (choice === 'none') { /* silent ringtone: vibration only */ }
+  else if (ctxReady) {
     const play = () => playMelody(choice, 0.95);
     play();
     ringInt = setInterval(play, (melodyDuration(choice) + 0.45) * 1000);
@@ -368,8 +371,11 @@ function startRing(kind) {
       if (p && p.catch) p.catch(() => soundBanner(true));
     } catch { soundBanner(true); }
   }
-  if (navigator.vibrate) {
-    const buzz = () => navigator.vibrate([500, 250, 500, 250, 500]);
+  const vibMode = (window.IRSettings && IRSettings.get('callVibrate')) || 'default';
+  const vibPattern = { default: [500,250,500,250,500], short: [200,150,200],
+    long: [900,200,900], off: null }[vibMode];
+  if (navigator.vibrate && vibPattern) {
+    const buzz = () => navigator.vibrate(vibPattern);
     buzz();
     vibrateInt = setInterval(buzz, 2400);
   }

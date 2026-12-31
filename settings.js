@@ -14,10 +14,18 @@ const DEFAULTS = {
   defaultTimer: 0, chatTimers: {}, groupsAdd: 'friends',
   avatarStickers: true, protectIp: false, linkPreviews: true,
   enterIsSend: true, mediaVisibility: true, keepArchived: true,
-  voiceTranscripts: true,
   conversationTones: true, messageNotif: true, groupNotif: true,
   callNotif: true, reactionNotif: true, tone: 'marimba',
   ringtone: 'brightMarimba', outgoingMusic: false,
+  reminders: true,
+  msgTone: 'marimba', msgVibrate: 'default', msgPopup: 'off',
+  msgLight: 'white', msgHighPriority: true, msgReactionNotif: true,
+  groupTone: 'chime', groupVibrate: 'default', groupPopup: 'off',
+  groupLight: 'white', groupHighPriority: true, groupReactionNotif: true,
+  callVibrate: 'default',
+  statusTone: 'soft', statusVibrate: 'default',
+  statusHighPriority: true, statusReactionNotif: true,
+  appIconBadge: true, focusSchedules: [],
   autoDownload: 'wifi', uploadQuality: 'standard',
   appLanguage: 'en', appIcon: 'green', parental: { enabled: false, pinHash: '', blockRandom: true, blockLive: false },
   business: { name: '', category: '', description: '', hours: '' },
@@ -42,6 +50,12 @@ if (!localStorage.getItem('ir_loud_sound_v40')) {
   try { localStorage.setItem('ir_settings_v1', JSON.stringify(S)); } catch {}
 }
 
+if (!localStorage.getItem('ir_notif_v44')) {
+  localStorage.setItem('ir_notif_v44', '1');
+  if (S.tone) S.msgTone = S.tone;
+  S.msgReactionNotif = S.reactionNotif !== false;
+  try { localStorage.setItem('ir_settings_v1', JSON.stringify(S)); } catch {}
+}
 let syncTimer = null, remoteLoaded = false;
 function persist() {
   localStorage.setItem('ir_settings_v1', JSON.stringify(S));
@@ -112,8 +126,13 @@ function toggle(key, label, sub) {
      onclick="irToggle('${key}',this)"></button></div>`;
 }
 window.irToggle = (key, btn) => {
-  S[key] = !S[key]; persist(); applyAll();
+  S[key] = !S[key];
+  if (key === 'msgReactionNotif') S.reactionNotif = S[key];
+  if (key === 'reactionNotif') S.msgReactionNotif = S[key];
+  persist(); applyAll();
   btn.classList.toggle('on', !!S[key]);
+  btn.setAttribute('aria-checked', S[key] ? 'true' : 'false');
+  if (key === 'appIconBadge' && window.irUpdateBadge) irUpdateBadge(window.__irUnreadTotal || 0);
 };
 function choice(key, label, options) {
   return `<h3>${label}</h3><div class="choice-row">${options.map(([v, l]) =>
@@ -186,28 +205,114 @@ function playTone(kind, repeat) {
     }
   } catch {}
 }
-// Called by app.js realtime on each new incoming message/reaction.
+// ---- WhatsApp-style notification engine (own sounds/settings) ----
+const TONE_OPTS = [['none','None'],['marimba','Marimba (loud)'],['ding','Ding'],
+  ['pop','Pop'],['chime','Chime'],['soft','Soft'],['bell','Bell']];
+const VIBRATE_OPTS = [['default','Default'],['short','Short'],['long','Long'],['off','Off']];
+const POPUP_OPTS = [['off','No popup'],['screen','Only when screen on'],['always','Always show popup']];
+const LIGHT_OPTS = [['white','White'],['green','Green'],['blue','Blue'],['red','Red'],
+  ['purple','Purple'],['yellow','Yellow'],['none','None']];
+const LIGHT_HEX = { white:'#ffffff', green:'#25d366', blue:'#53bdeb', red:'#ea0038',
+  purple:'#a259ff', yellow:'#ffd60a', none:'transparent' };
+const VIBRATE_PATTERNS = { default:[200,90,200], short:[90], long:[450,120,450], off:null };
+const labelOf = (opts, v) => (opts.find(o => o[0] === v) || opts[0])[1];
+function vibrateFor(mode, fallback) {
+  const p = VIBRATE_PATTERNS[mode] !== undefined ? VIBRATE_PATTERNS[mode] : fallback;
+  if (p && navigator.vibrate) { try { navigator.vibrate(p); } catch {} }
+}
+function inFocus(now) {
+  const d = now || new Date();
+  const mins = d.getHours() * 60 + d.getMinutes();
+  return (S.focusSchedules || []).some(f => {
+    if (!f || f.enabled === false) return false;
+    const days = Array.isArray(f.days) && f.days.length ? f.days : [0,1,2,3,4,5,6];
+    const [sh, sm] = String(f.start || '22:00').split(':').map(Number);
+    const [eh, em] = String(f.end || '07:00').split(':').map(Number);
+    const st = sh * 60 + (sm || 0), en = eh * 60 + (em || 0);
+    if (st === en) return false;
+    if (st < en) return days.includes(d.getDay()) && mins >= st && mins < en;
+    // overnight: evening part belongs to start day, morning to previous day
+    if (mins >= st) return days.includes(d.getDay());
+    if (mins < en) return days.includes((d.getDay() + 6) % 7);
+    return false;
+  });
+}
+window.irInFocus = inFocus;
+window.irUpdateBadge = n => {
+  window.__irUnreadTotal = n || 0;
+  try {
+    if (!S.appIconBadge || !n) { if (navigator.clearAppBadge) navigator.clearAppBadge(); }
+    else if (navigator.setAppBadge) navigator.setAppBadge(n);
+  } catch {}
+};
+function popupBanner(text, light, high) {
+  let el = document.getElementById('notifPopup');
+  if (!el) { el = document.createElement('div'); el.id = 'notifPopup'; document.body.appendChild(el); }
+  el.innerHTML = '<span class="notif-dot"></span><span class="grow"><b>IR Call</b><small></small></span>';
+  el.querySelector('small').textContent = text;
+  el.querySelector('.notif-dot').style.background = LIGHT_HEX[light] || '#fff';
+  el.className = 'show' + (high ? ' high' : '');
+  el.onclick = () => { el.className = ''; };
+  clearTimeout(popupBanner.t);
+  popupBanner.t = setTimeout(() => { el.className = ''; }, high ? 6000 : 3500);
+}
+function notify(titleText, text, opts) {
+  opts = opts || {};
+  if ('Notification' in window && Notification.permission === 'granted' &&
+      (document.hidden || opts.always)) {
+    try {
+      new Notification(titleText, { body: text, icon: 'icon-192.png',
+        tag: opts.tag || 'ir-call', renotify: true,
+        requireInteraction: !!opts.high,
+        vibrate: VIBRATE_PATTERNS[opts.vibrate] || undefined });
+    } catch {}
+  }
+}
+// Called by app.js realtime on each new incoming message/status/reaction.
 window.irNotifySound = (kind, convId) => {
   try { if (convId && JSON.parse(localStorage.getItem('ir_muted_chats') || '[]').includes(convId)) return; } catch {}
-  if (kind === 'group') { if (!S.groupNotif) return; }
-  else if (kind === 'reaction') { if (!S.reactionNotif) return; }
-  else if (!S.messageNotif) return;
-  if (S.conversationTones) playTone(kind === 'message' ? S.tone : kind, kind === 'reaction' ? 1 : 2);
-  if (navigator.vibrate) navigator.vibrate(kind === 'reaction' ? 80 : [200, 90, 200]);
-  notify('IR Call', kind === 'group' ? 'New group message'
-    : kind === 'reaction' ? 'New reaction' : 'New message');
+  if (inFocus()) return; // Focus schedule: silent (badge still updates)
+  const cfg = {
+    message: { on: S.messageNotif, tone: S.msgTone, vib: S.msgVibrate,
+      popup: S.msgPopup, light: S.msgLight, high: S.msgHighPriority, text: 'New message' },
+    group: { on: S.groupNotif, tone: S.groupTone, vib: S.groupVibrate,
+      popup: S.groupPopup, light: S.groupLight, high: S.groupHighPriority, text: 'New group message' },
+    reaction: { on: S.msgReactionNotif && S.reactionNotif, tone: 'reaction', vib: 'short',
+      popup: S.msgPopup, light: S.msgLight, high: S.msgHighPriority, text: 'New reaction' },
+    status: { on: true, tone: S.statusTone, vib: S.statusVibrate,
+      popup: 'off', light: 'white', high: S.statusHighPriority, text: 'New status update' },
+    statusReaction: { on: S.statusReactionNotif, tone: 'reaction', vib: 'short',
+      popup: 'off', light: 'white', high: S.statusHighPriority, text: 'New status reaction' }
+  }[kind] || {};
+  if (cfg.on === false) return;
+  if (S.conversationTones && cfg.tone && cfg.tone !== 'none')
+    playTone(cfg.tone, kind === 'reaction' || kind === 'statusReaction' ? 1 : 2);
+  vibrateFor(cfg.vib, [200, 90, 200]);
+  if (cfg.popup === 'always' || (cfg.popup === 'screen' && !document.hidden))
+    popupBanner(cfg.text, cfg.light, cfg.high);
+  if (cfg.high || document.hidden)
+    notify('IR Call', cfg.text, { high: cfg.high, vibrate: cfg.vib,
+      always: cfg.popup === 'always', tag: 'ir-' + kind });
 };
 window.irPlayTone = playTone;
 window.irRingtoneChoice = choice => {
   S.ringtone = choice; persist();
-  if (window.irPreviewRingtone) irPreviewRingtone(choice);
+  if (choice !== 'none' && window.irPreviewRingtone) irPreviewRingtone(choice);
   if (window.__irRerender) window.__irRerender();
 };
-function notify(titleText, text) {
-  if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
-    try { new Notification(titleText, { body: text, icon: 'icon-192.png' }); } catch {}
-  }
-}
+// Reminders: occasional nudge about unread messages (WhatsApp-style).
+setInterval(() => {
+  try {
+    if (!S.reminders || inFocus() || !document.hidden) return;
+    if (!(window.__irUnreadTotal > 0)) return;
+    const last = Number(localStorage.getItem('ir_reminder_last') || 0);
+    if (Date.now() - last < 15 * 60 * 1000) return;
+    localStorage.setItem('ir_reminder_last', String(Date.now()));
+    if (S.conversationTones) playTone('soft', 1);
+    vibrateFor(S.msgVibrate, [120]);
+    notify('IR Call', 'You have unread messages', { high: false, tag: 'ir-reminder' });
+  } catch {}
+}, 60000);
 
 // ------------------------------------------------------------ navigation
 let stack = [];
@@ -701,7 +806,6 @@ SECTIONS.chats = () => {
    ${row('<span class="ir-ic" data-ic="camera"></span>', 'Media visibility', S.mediaVisibility ? 'Save photos' : 'Off', "irOpenSub('mediaVisibility')")}
    ${row('<span class="ir-ic" data-ic="storage"></span>', 'Keep chats archived', S.keepArchived ? 'On' : 'Off', "irOpenSub('keepArchived')")}
    ${row('🔠', 'Font size', S.fontSize, "irOpenSub('fontSize')")}
-   ${row('<span class="ir-ic" data-ic="mic"></span>', 'Voice message transcripts', S.voiceTranscripts ? 'On' : 'Off', "irOpenSub('transcripts')")}
    ${row('💾', 'Chat backup', 'Export or import a backup file', "irOpenSub('backup')")}
    ${row('🔁', 'Transfer chats', 'Move chats to another phone', "irOpenSub('transfer')")}
    ${row('🕘', 'Chat history', 'Export, archive, clear, delete', "irOpenSub('chatHistory')")}
@@ -735,17 +839,6 @@ SECTIONS.fontSize = () => {
   title('Font size');
   panel(choice('fontSize', 'Font size',
     [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']]));
-};
-SECTIONS.transcripts = () => {
-  title('Voice message transcripts');
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  panel(toggle('voiceTranscripts', 'Voice message transcripts',
-      'Show a Transcript button under voice messages') +
-    note(SR
-      ? 'This browser has speech recognition. Tap Transcript under a voice message; ' +
-        'if the browser cannot read the recording, IR Call will say so honestly.'
-      : 'This browser does not have speech recognition, so transcripts cannot work here yet. ' +
-        'Try Chrome on Android.'));
 };
 async function exportBackup() {
   const data = await collectMyData();
@@ -894,30 +987,114 @@ window.irDeleteChat = async id => {
   await refresh(); render('chatHistory', false);
 };
 
+// ---- Notifications: WhatsApp structure, IR Call own sounds ----
+function waHead(t) { return `<h3 class="wa-head">${t}</h3>`; }
+function waCheck(key, label, sub) {
+  return `<div class="toggle-row wa-toggle"><span class="grow"><b>${label}</b>
+   ${sub ? `<small>${sub}</small>` : ''}</span>
+   <button class="wa-check ${S[key] ? 'on' : ''}" type="button" role="checkbox"
+     aria-checked="${S[key] ? 'true' : 'false'}" aria-label="${label}"
+     onclick="irToggle('${key}',this)"><span>✓</span></button></div>`;
+}
+function waRow(label, value, onclick) {
+  return `<button class="wa-row" type="button" onclick="${onclick}">
+   <span class="grow"><b>${label}</b><small>${value}</small></span></button>`;
+}
+let pickerCfg = null;
+window.irOpenPicker = (key, titleText, kind) => {
+  pickerCfg = { key, titleText, kind };
+  render('notifPicker', true);
+};
+SECTIONS.notifPicker = () => {
+  const c = pickerCfg || { key: 'msgTone', titleText: 'Notification tone', kind: 'tone' };
+  title(c.titleText);
+  let opts;
+  if (c.kind === 'tone') opts = TONE_OPTS;
+  else if (c.kind === 'vibrate') opts = VIBRATE_OPTS;
+  else if (c.kind === 'popup') opts = POPUP_OPTS;
+  else if (c.kind === 'light') opts = LIGHT_OPTS;
+  else if (c.kind === 'ringtone') {
+    const r = window.irRingtones || {};
+    opts = [['none', 'None']].concat(Object.keys(r).map(k =>
+      [k, r[k].label + (k === 'brightMarimba' ? ' (loud)' : '')]));
+  } else opts = [];
+  panel(opts.map(([v, l]) => `
+   <button class="wa-row wa-pick" type="button" onclick="irNotifPick('${c.key}','${v}','${c.kind}')">
+    <span class="wa-radio ${String(S[c.key]) === String(v) ? 'on' : ''}"><span></span></span>
+    <span class="grow"><b>${l}</b></span>
+    ${c.kind === 'light' ? `<span class="notif-dot" style="background:${LIGHT_HEX[v] || '#fff'}"></span>` : ''}
+   </button>`).join('') +
+   note(c.kind === 'tone' || c.kind === 'ringtone'
+     ? 'Tap a tone to select it and hear it loud.'
+     : c.kind === 'light'
+       ? 'Light colour shows on the popup banner. A phone LED, if it has one, follows phone settings.'
+       : 'Your choice saves and applies right away.'));
+};
+window.irNotifPick = (key, value, kind) => {
+  S[key] = value;
+  if (key === 'msgTone') S.tone = value;
+  persist(); applyAll();
+  // Loud preview so he hears exactly what will play.
+  if (kind === 'tone' && value !== 'none') playTone(value, 2);
+  else if (kind === 'ringtone' && value !== 'none' && window.irPreviewRingtone) irPreviewRingtone(value);
+  else if (kind === 'vibrate') vibrateFor(value, [200, 90, 200]);
+  else if (kind === 'light') popupBanner('New message', value, true);
+  else if (kind === 'popup' && value !== 'off') popupBanner('New message', S.msgLight, true);
+  render('notifPicker', false);
+};
+function notifBlock(prefix, reactionSub) {
+  return waRow('Notification tone', labelOf(TONE_OPTS, S[prefix + 'Tone']),
+      `irOpenPicker('${prefix}Tone','Notification tone','tone')`) +
+    waRow('Vibrate', labelOf(VIBRATE_OPTS, S[prefix + 'Vibrate']),
+      `irOpenPicker('${prefix}Vibrate','Vibrate','vibrate')`) +
+    waRow('Pop-up notification', labelOf(POPUP_OPTS, S[prefix + 'Popup']),
+      `irOpenPicker('${prefix}Popup','Pop-up notification','popup')`) +
+    waRow('Light', labelOf(LIGHT_OPTS, S[prefix + 'Light']),
+      `irOpenPicker('${prefix}Light','Light','light')`) +
+    waCheck(prefix + 'HighPriority', 'Use high priority notifications',
+      'Show previews of notifications at the top of the screen') +
+    waCheck(prefix + 'ReactionNotif', 'Reaction notifications', reactionSub);
+}
 SECTIONS.notifications = () => {
   title('Notifications');
+  const ringLabel = S.ringtone === 'none' ? 'None'
+    : ((window.irRingtones || {})[S.ringtone] || {}).label || 'Bright Marimba';
+  const focusOn = (S.focusSchedules || []).filter(f => f.enabled !== false).length;
   panel(
-    toggle('conversationTones', 'Conversation tones', 'Play a tone for new messages') +
-    choice('tone', 'Message tone', [['ding', 'Ding'], ['pop', 'Pop'], ['chime', 'Chime'], ['soft', 'Soft'], ['bell', 'Bell'], ['marimba', 'Marimba']]) +
-    '<button id="sToneTest" class="ghost wide" type="button">Play tone</button>' +
-    toggle('messageNotif', 'Message notifications', 'Alerts for new messages') +
-    toggle('groupNotif', 'Group notifications', 'Alerts for group messages') +
-    toggle('callNotif', 'Call notifications', 'Ringtone for incoming calls') +
-    '<h3>Call ringtone</h3>' +
-    [['brightMarimba', 'Bright Marimba (loud)'], ['softPiano', 'Soft Piano'], ['happy', 'Happy Tune'], ['classic', 'Classic Ring'], ['calmBells', 'Calm Bells'], ['digital', 'Digital Beat'], ['morningBirds', 'Morning Birds'], ['oceanWave', 'Ocean Wave'], ['guitarStrum', 'Guitar Strum'], ['marimbaPop', 'Marimba Pop'], ['sweetViolin', 'Sweet Violin']].map(([v, l]) => `
-     <div class="toggle-row"><span class="grow"><b>${l}</b>
-      <small>${S.ringtone === v ? 'Selected' : 'Tap to select and hear it'}</small></span>
-      <button class="small ${S.ringtone === v ? 'primary' : 'ghost'}" type="button"
-        onclick="irRingtoneChoice('${v}')">${S.ringtone === v ? '♪ Playing choice' : '▶ Play'}</button></div>`).join('') +
-    toggle('outgoingMusic', 'Call waiting music',
-      'Play your ringtone music while the other person rings, instead of the ring tone') +
-    toggle('reactionNotif', 'Reaction notifications', 'Alerts when someone reacts') +
+    waCheck('conversationTones', 'Conversation tones',
+      'Play tones for incoming and outgoing messages') +
+    waCheck('reminders', 'Reminders',
+      "Get occasional reminders about messages or status updates you haven't seen") +
+    waHead('Messages') +
+    notifBlock('msg', 'Show notifications for reactions to messages you send') +
+    waHead('Groups') +
+    notifBlock('group', 'Show notifications for reactions to group messages you send') +
+    waHead('Calls') +
+    waRow('Ringtone', ringLabel + (S.ringtone === 'brightMarimba' ? ' (loud)' : ''),
+      "irOpenPicker('ringtone','Ringtone','ringtone')") +
+    waRow('Vibrate', labelOf(VIBRATE_OPTS, S.callVibrate),
+      "irOpenPicker('callVibrate','Vibrate','vibrate')") +
+    waCheck('outgoingMusic', 'Call waiting music',
+      'Play your ringtone music while the other person rings') +
+    waHead('Status') +
+    waRow('Notification tone', labelOf(TONE_OPTS, S.statusTone),
+      "irOpenPicker('statusTone','Notification tone','tone')") +
+    waRow('Vibrate', labelOf(VIBRATE_OPTS, S.statusVibrate),
+      "irOpenPicker('statusVibrate','Vibrate','vibrate')") +
+    waCheck('statusHighPriority', 'Use high priority notifications',
+      'Show previews of notifications at the top of the screen') +
+    waCheck('statusReactionNotif', 'Reaction notifications',
+      'Show notifications for reactions to status you post') +
+    waCheck('appIconBadge', 'App icon badge',
+      'Show the number of unread messages on the app icon') +
+    waRow('Focus schedules',
+      focusOn ? focusOn + ' schedule' + (focusOn > 1 ? 's' : '') + ' on' : 'Off',
+      "irOpenSub('focusSchedules')") +
+    waHead('Phone notifications') +
     '<button id="sNotifyPerm" class="primary wide" type="button">Allow phone notifications</button>' +
-    '<h3>Push notifications</h3>' +
     '<button id="sPushOn" class="primary wide" type="button">Turn on push for this phone</button>' +
     '<button id="sPushOff" class="ghost wide" type="button">Turn off push</button>' +
     note('Push alerts you for messages and calls even when IR Call is closed. Android: works in the installed app/browser. iPhone: add IR Call to the Home Screen first, then turn push on from there.'));
-  document.getElementById('sToneTest').onclick = () => playTone(S.tone);
   document.getElementById('sPushOn').onclick = async () => {
     try { await window.irEnablePush(); setMsg('Push is ON for this phone.'); }
     catch (e) { setMsg(e.message); }
@@ -937,6 +1114,46 @@ SECTIONS.notifications = () => {
     setMsg(r === 'granted' ? 'Notifications allowed on this device.'
       : 'Notifications not allowed. You can change this in phone settings.');
   };
+};
+SECTIONS.focusSchedules = () => {
+  title('Focus schedules');
+  const list = S.focusSchedules || [];
+  const dayNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  panel(
+    note('During a focus schedule, message tones, vibration, popups and call ringtone stay silent. Calls and messages still arrive.') +
+    (list.length ? list.map((f, i) => `
+     <div class="toggle-row wa-toggle"><span class="grow"><b>${esc(f.name || 'Focus')}</b>
+      <small>${f.start} – ${f.end} · ${(f.days && f.days.length ? f.days : [0,1,2,3,4,5,6]).map(d => dayNames[d]).join(' ')}</small></span>
+      <button class="wa-check ${f.enabled !== false ? 'on' : ''}" type="button" role="checkbox"
+        aria-checked="${f.enabled !== false}" aria-label="Enable ${esc(f.name || 'Focus')}"
+        onclick="irFocusToggle(${i})"><span>✓</span></button>
+      <button class="small ghost" type="button" onclick="irFocusDelete(${i})">Delete</button></div>`).join('')
+      : note('No focus schedule yet. Add one below, for example Sleep 22:00 – 07:00.')) +
+    waHead('Add schedule') +
+    '<label class="wa-field">Name<input id="fName" type="text" placeholder="Sleep" maxlength="30"></label>' +
+    '<label class="wa-field">Start<input id="fStart" type="time" value="22:00"></label>' +
+    '<label class="wa-field">End<input id="fEnd" type="time" value="07:00"></label>' +
+    '<div class="wa-days">' + [1,2,3,4,5,6,0].map(d =>
+      `<label><input type="checkbox" class="fDay" value="${d}" checked> ${dayNames[d]}</label>`).join('') + '</div>' +
+    '<button id="fAdd" class="primary wide" type="button">Add focus schedule</button>');
+  document.getElementById('fAdd').onclick = () => {
+    const name = document.getElementById('fName').value.trim() || 'Focus';
+    const start = document.getElementById('fStart').value || '22:00';
+    const end = document.getElementById('fEnd').value || '07:00';
+    const days = [...document.querySelectorAll('.fDay:checked')].map(x => Number(x.value));
+    if (start === end) return setMsg('Start and end cannot be the same time.');
+    if (!days.length) return setMsg('Pick at least one day.');
+    S.focusSchedules = [...(S.focusSchedules || []), { name, start, end, days, enabled: true }];
+    persist(); render('focusSchedules', false);
+  };
+};
+window.irFocusToggle = i => {
+  const f = (S.focusSchedules || [])[i]; if (!f) return;
+  f.enabled = f.enabled === false; persist(); render('focusSchedules', false);
+};
+window.irFocusDelete = i => {
+  S.focusSchedules = (S.focusSchedules || []).filter((_, j) => j !== i);
+  persist(); render('focusSchedules', false);
 };
 SECTIONS.storage = () => {
   title('Storage and data');
@@ -1284,7 +1501,7 @@ window.irCompressImage = file => new Promise(resolve => {
   img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
   img.src = url;
 });
-// media auto-download / save button / transcript button in messages
+// media auto-download / save button in messages
 function autoDownloadAllowed() {
   if (S.autoDownload === 'mobile') return true;
   if (S.autoDownload === 'never') return false;
@@ -1309,32 +1526,6 @@ const msgObserver = new MutationObserver(() => {
       a.className = 'media-save';
       img.after(a);
     }
-  });
-  document.querySelectorAll('#messages .msg audio:not([data-ir])').forEach(audio => {
-    audio.dataset.ir = '1';
-    if (!S.voiceTranscripts) return;
-    const btn = document.createElement('button');
-    btn.type = 'button'; btn.className = 'ghost small'; btn.textContent = 'Transcript';
-    btn.onclick = () => {
-      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SR) { btn.textContent = 'Transcript not supported in this browser'; return; }
-      btn.textContent = 'Listening… play the voice message';
-      try {
-        const rec = new SR();
-        rec.lang = navigator.language || 'en-US';
-        rec.onresult = e => {
-          const text = [...e.results].map(r => r[0].transcript).join(' ');
-          const p = document.createElement('div');
-          p.className = 'transcript'; p.textContent = '📝 ' + text;
-          btn.after(p); btn.textContent = 'Transcript';
-        };
-        rec.onerror = () => { btn.textContent = 'Could not transcribe this recording'; };
-        rec.onend = () => { if (btn.textContent.startsWith('Listening')) btn.textContent = 'Transcript'; };
-        rec.start();
-        audio.play().catch(() => {});
-      } catch { btn.textContent = 'Could not transcribe this recording'; }
-    };
-    audio.after(btn);
   });
 });
 const messagesEl = document.getElementById('messages');

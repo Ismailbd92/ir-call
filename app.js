@@ -833,6 +833,8 @@ function renderChats() {
     </div>`;
   }).join('') || `<p class="empty">${q ? 'No chats found.' : 'No chats yet. Tap the green button to start chatting.'}</p>`;
   bindSwipeRows();
+  if (window.irUpdateBadge)
+    irUpdateBadge(conversations.reduce((n, c) => n + (c.unread || 0), 0));
   if (window.irRenderCommunities) irRenderCommunities();
 }
 
@@ -1721,7 +1723,11 @@ function subscribeRealtime() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'friend_requests' },
       () => refresh())
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'stories' },
-      () => loadStoriesChannels())
+      payload => {
+        loadStoriesChannels();
+        if (payload.new && payload.new.user_id !== me.id && window.irNotifySound)
+          irNotifySound('status');
+      })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'channel_posts' },
       payload => {
         if (currentChannel && payload.new.channel_id === currentChannel.id) loadChannelPosts();
