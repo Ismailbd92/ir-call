@@ -73,14 +73,14 @@ function fmtTime(ts) {
 }
 function previewOf(m) {
   if (!m) return '';
-  if (m.deleted) return '🚫 This message was deleted';
-  if (m.kind === 'image') return '📷 Photo';
-  if (m.kind === 'video') return '🎥 Video';
-  if (m.kind === 'voice') return '🎤 Voice message';
-  if (m.kind === 'document' || m.kind === 'file') return '📄 Document';
-  if (m.kind === 'call') return '📞 ' + (m.body || 'Call');
+  if (m.deleted) return '<span class="ir-ic" data-ic="block"></span> This message was deleted';
+  if (m.kind === 'image') return '<span class="ir-ic" data-ic="camera"></span> Photo';
+  if (m.kind === 'video') return '<span class="ir-ic" data-ic="video"></span> Video';
+  if (m.kind === 'voice') return '<span class="ir-ic" data-ic="mic"></span> Voice message';
+  if (m.kind === 'document' || m.kind === 'file') return '<span class="ir-ic" data-ic="doc"></span> Document';
+  if (m.kind === 'call') return '<span class="ir-ic" data-ic="phone"></span> ' + (m.body || 'Call');
   if (m.kind === 'sticker') return m.body || 'Sticker';
-  if (m.kind === 'location') return '📍 Location';
+  if (m.kind === 'location') return '<span class="ir-ic" data-ic="location"></span> Location';
   return String(m.body || '').replace(/^↩ [^\n]*\n---\n/, '');
 }
 
@@ -673,7 +673,7 @@ function renderChats() {
       <span class="time ${c.unread ? 'unread-time' : ''}">${fmtTime(c.lastMessage?.created_at)}</span>
       ${c.unread ? `<span class="badge">${c.unread}</span>` : ''}
       <button class="pinbtn ${pins.includes(c.id) ? 'pinned' : ''}" title="Pin chat"
-        onclick="togglePin(event,'${c.id}')">📌</button>
+        onclick="togglePin(event,'${c.id}')"><span class="ir-ic" data-ic="pin"></span></button>
      </span>
     </div>`;
   }).join('') || `<p class="empty">${q ? 'No chats found.' : 'No chats yet. Tap the green button to start chatting.'}</p>`;
@@ -843,7 +843,7 @@ async function loadMessages() {
     let quoteHtml = '';
     const qm = bodyText.match(/^↩ ([^\n]{1,120})\n---\n([\s\S]*)$/);
     if (qm) { quoteHtml = `<div class="quote">${esc(qm[1])}</div>`; bodyText = qm[2]; }
-    let inner = m.deleted ? '<i class="deleted-msg">🚫 This message was deleted</i>' : esc(bodyText);
+    let inner = m.deleted ? '<i class="deleted-msg"><span class="ir-ic" data-ic="block"></span> This message was deleted</i>' : esc(bodyText);
     if (!m.deleted && m.kind === 'text' && window.irLinkPreview) inner += irLinkPreview(bodyText);
     if (m.kind === 'sticker') inner = `<span style="font-size:44px">${esc(bodyText)}</span>`;
     else if (m.kind === 'image' && m.media_path) {
@@ -853,7 +853,7 @@ async function loadMessages() {
       const url = await signedUrl(m.media_path);
       inner = url ? `<audio controls src="${esc(url)}"></audio>` : 'Voice message';
     } else if (m.kind === 'location') {
-      inner = `📍 <a href="https://maps.google.com/?q=${encodeURIComponent(m.body || '')}"
+      inner = `<span class="ir-ic" data-ic="location"></span> <a href="https://maps.google.com/?q=${encodeURIComponent(m.body || '')}"
                  target="_blank" rel="noopener" style="color:#0b7a6e">Open location</a>`;
     }
     const showName = currentChat && currentChat.type === 'group' && m.sender_id !== me.id;
@@ -985,7 +985,7 @@ async function loadStoriesChannels() {
     const photo = myPhoto();
     const myStatus = `
       <div class="item clickable add-status" onclick="openStoryComposer()">
-       <span class="add-status-av">${photo ? `<img src="${esc(photo)}" alt="">` : `<span class="person-ic">👤</span>`}<span class="story-plus">+</span></span>
+       <span class="add-status-av">${photo ? `<img src="${esc(photo)}" alt="">` : `<span class="person-ic"><span class="ir-ic" data-ic="contact"></span></span>`}<span class="story-plus">+</span></span>
        <span class="grow"><span class="name">Add status</span>
        <span class="preview" style="display:block">${mine.length ? 'Tap to add more' : 'Last photo you took?'}</span></span>
       </div>`;
@@ -1044,7 +1044,7 @@ function paintStoryComposer() {
   document.querySelectorAll('.story-font-btn').forEach(d =>
     d.classList.toggle('sel', d.dataset.font === storyFont));
   const pv = $('storyPrivacyBtn');
-  if (pv) pv.textContent = '👥 ' + ({friends:'My friends',everyone:'Everyone',nobody:'Only me'}[storyPrivacy] || 'My friends');
+  if (pv) pv.textContent = '<span class="ir-ic" data-ic="group"></span> ' + ({friends:'My friends',everyone:'Everyone',nobody:'Only me'}[storyPrivacy] || 'My friends');
 }
 window.openStoryComposer = (mode) => {
   $('storyComposer').hidden = false;
@@ -1540,12 +1540,12 @@ document.addEventListener('click', e => {
 });
 
 const SETTINGS_ROWS = [
-  ['profile', '👤', 'Profile', 'Photo, name, username, bio'],
-  ['account', '🔑', 'Account', 'Phone, email, password'],
-  ['privacy', '🔒', 'Privacy', 'Last seen, photo, blocked'],
-  ['chats', '💬', 'Chats', 'Theme and wallpaper'],
-  ['notifications', '🔔', 'Notifications', 'Message and call alerts'],
-  ['help', '❓', 'Help', 'About IR Call and contact']
+  ['profile', '<span class="ir-ic" data-ic="contact"></span>', 'Profile', 'Photo, name, username, bio'],
+  ['account', '<span class="ir-ic" data-ic="key"></span>', 'Account', 'Phone, email, password'],
+  ['privacy', '<span class="ir-ic" data-ic="lock"></span>', 'Privacy', 'Last seen, photo, blocked'],
+  ['chats', '<span class="ir-ic" data-ic="chat"></span>', 'Chats', 'Theme and wallpaper'],
+  ['notifications', '<span class="ir-ic" data-ic="bell"></span>', 'Notifications', 'Message and call alerts'],
+  ['help', '<span class="ir-ic" data-ic="help"></span>', 'Help', 'About IR Call and contact']
 ];
 
 function renderSettingsHome() {
@@ -1566,7 +1566,7 @@ function renderSettingsHome() {
       <span class="grow"><b>${r[2]}</b><small>${r[3]}</small></span>
       <span class="chev">›</span></button>`).join('')}
     <button class="settings-row danger-row" onclick="document.getElementById('logout').click()">
-     <span class="sicon">🚪</span><span class="grow"><b>Log out</b><small>Sign out of this device</small></span>
+     <span class="sicon"><span class="ir-ic" data-ic="logout"></span></span><span class="grow"><b>Log out</b><small>Sign out of this device</small></span>
      <span class="chev">›</span></button>
    </div>`;
 }

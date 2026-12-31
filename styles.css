@@ -589,3 +589,15 @@ body.dark .settings-row b{color:#e9edef}
 body.dark #notesView{background:#111b21}
 
 .channels-note{color:#667781;font-size:15px;line-height:1.5;margin:0 16px 10px}
+
+.ir-ic{display:inline-flex;vertical-align:middle;line-height:0}
+.ir-svg{flex:none}
+.attach-grid button .ir-svg{width:52px;height:52px;padding:13px;border-radius:50%;background:#f0f2f5;box-sizing:border-box}
+.nc-ic .ir-svg{color:#fff!important;width:26px;height:26px}
+.nc-ic .ir-svg [fill="#fff"]{fill:#25d366}
+.sicon .ir-svg{width:24px;height:24px}
+.story-ic .ir-svg{color:#fff!important;filter:drop-shadow(0 1px 3px rgba(0,0,0,.4))}
+#storyComposerBack{font-size:26px;font-weight:300}
+#storyBigText{align-items:flex-end;padding:70px 30px 210px;font-size:29px;font-weight:500}
+.send-ic .ir-svg{width:24px;height:24px}
+.ctlbtn .ir-svg{color:#fff!important;width:25px;height:25px}

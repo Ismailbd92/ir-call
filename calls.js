@@ -232,7 +232,7 @@ function soundBanner(show) {
   if (el || localStorage.getItem('ir_sound_banner_done')) return;
   el = document.createElement('button');
   el.id = 'soundBanner'; el.type = 'button';
-  el.textContent = '🔔 Tap to enable call sound';
+  el.textContent = '<span class="ir-ic" data-ic="bell"></span> Tap to enable call sound';
   el.style.cssText = 'position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));' +
     'z-index:90;background:#0b7a6e;color:#fff;border:0;border-radius:14px;padding:14px;' +
     'font-size:16px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.3)';
@@ -703,7 +703,7 @@ function replaceVideoTrack(track) {
 window.showJoinable = s => {
   let bar = document.getElementById('joinableBar');
   if (!bar) { bar = document.createElement('div'); bar.id = 'joinableBar'; document.body.appendChild(bar); }
-  bar.innerHTML = `<span>📞 ${esc(s.fromName || 'Friend')} is calling — join them into this call?</span>
+  bar.innerHTML = `<span><span class="ir-ic" data-ic="phone"></span> ${esc(s.fromName || 'Friend')} is calling — join them into this call?</span>
     <button type="button" class="small primary" id="joinableYes">Join</button>
     <button type="button" class="small ghost" id="joinableNo">Decline</button>`;
   bar.hidden = false;
@@ -804,7 +804,7 @@ $('screenBtn').onclick = async () => {
     track.onended = () => $('screenBtn').click();
     replaceVideoTrack(track);
     $('screenBtn').classList.add('active');
-    $('callStatus').textContent = 'Sharing your screen 🖥️';
+    $('callStatus').textContent = 'Sharing your screen <span class="ir-ic" data-ic="screen"></span>';
   } catch { alert('Screen sharing was cancelled or blocked.'); }
 };
 $('outputBtn').onclick = async () => {
@@ -820,7 +820,7 @@ $('outputBtn').onclick = async () => {
     let menu = document.getElementById('outputMenu');
     if (!menu) { menu = document.createElement('div'); menu.id = 'outputMenu'; document.body.appendChild(menu); }
     menu.innerHTML = '<div class="tools-card"><h3>Audio output</h3>' + outs.map((d, i) =>
-      `<button type="button" class="tools-row" data-out="${i}">🎧 ${esc(d.label || 'Output ' + (i + 1))}</button>`).join('') +
+      `<button type="button" class="tools-row" data-out="${i}"><span class="ir-ic" data-ic="headphone"></span> ${esc(d.label || 'Output ' + (i + 1))}</button>`).join('') +
       '<button type="button" class="ghost wide" id="outputClose">Close</button></div>';
     menu.hidden = false;
     menu.querySelectorAll('[data-out]').forEach(b => b.onclick = async () => {

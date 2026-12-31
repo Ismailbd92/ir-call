@@ -36,27 +36,27 @@ function buildAttach() {
   const row = $('attachRow'); if (!row) return;
   row.innerHTML = `
    <div class="attach-grid">
-    <button type="button" data-t="photo">🖼️<span>Photo</span></button>
-    <button type="button" data-t="video">🎥<span>Video</span></button>
-    <button type="button" data-t="doc">📄<span>Document</span></button>
-    <button type="button" data-t="contact">👤<span>Contact</span></button>
-    <button type="button" data-t="poll">📊<span>Poll</span></button>
-    <button type="button" data-t="event">📅<span>Event</span></button>
-    <button type="button" data-t="gif">🎞️<span>GIF</span></button>
-    <button type="button" data-t="sticker">😀<span>Stickers</span></button>
-    <button type="button" data-t="location">📍<span>Location</span></button>
-    <button type="button" data-t="live">🛰️<span>Live location</span></button>
-    <button type="button" data-t="voicechat">🎙️<span>Voice chat</span></button>
-    <button type="button" data-t="avatar">🧑‍🎨<span>Avatar</span></button>
+    <button type="button" data-t="photo"><span class="ir-ic" data-ic="image"></span><span>Photo</span></button>
+    <button type="button" data-t="video"><span class="ir-ic" data-ic="video"></span><span>Video</span></button>
+    <button type="button" data-t="doc"><span class="ir-ic" data-ic="doc"></span><span>Document</span></button>
+    <button type="button" data-t="contact"><span class="ir-ic" data-ic="contact"></span><span>Contact</span></button>
+    <button type="button" data-t="poll"><span class="ir-ic" data-ic="poll"></span><span>Poll</span></button>
+    <button type="button" data-t="event"><span class="ir-ic" data-ic="event"></span><span>Event</span></button>
+    <button type="button" data-t="gif"><span class="ir-ic" data-ic="gif"></span><span>GIF</span></button>
+    <button type="button" data-t="sticker"><span class="ir-ic" data-ic="sticker"></span><span>Stickers</span></button>
+    <button type="button" data-t="location"><span class="ir-ic" data-ic="location"></span><span>Location</span></button>
+    <button type="button" data-t="live"><span class="ir-ic" data-ic="satellite"></span><span>Live location</span></button>
+    <button type="button" data-t="voicechat"><span class="ir-ic" data-ic="mic"></span><span>Voice chat</span></button>
+    <button type="button" data-t="avatar">🧑‍<span class="ir-ic" data-ic="appearance"></span><span>Avatar</span></button>
    </div>
    <div class="attach-toggles">
     <button type="button" id="hdToggle" class="chip">HD quality: Off</button>
-    <button type="button" id="voToggle" class="chip">👁 View once: Off</button>
+    <button type="button" id="voToggle" class="chip"><span class="ir-ic" data-ic="eye"></span> View once: Off</button>
    </div>
    <input type="file" id="toolsFile" hidden>`;
   row.querySelectorAll('[data-t]').forEach(b => b.onclick = () => attachAction(b.dataset.t));
   $('hdToggle').onclick = e => { hdNext = !hdNext; e.target.textContent = 'HD quality: ' + (hdNext ? 'On' : 'Off'); e.target.classList.toggle('sel', hdNext); };
-  $('voToggle').onclick = e => { viewOnceNext = !viewOnceNext; e.target.textContent = '👁 View once: ' + (viewOnceNext ? 'On' : 'Off'); e.target.classList.toggle('sel', viewOnceNext); };
+  $('voToggle').onclick = e => { viewOnceNext = !viewOnceNext; e.target.textContent = '<span class="ir-ic" data-ic="eye"></span> View once: ' + (viewOnceNext ? 'On' : 'Off'); e.target.classList.toggle('sel', viewOnceNext); };
 }
 function pickFile(accept, cb) {
   const inp = $('toolsFile'); inp.accept = accept; inp.value = '';
@@ -68,7 +68,7 @@ async function sendMediaFile(f, kind) {
   try {
     let blob = f;
     if (kind === 'image' && !hdNext && window.irCompressImage) blob = await irCompressImage(f);
-    const label = (viewOnceNext ? '👁1|' : '') + f.name;
+    const label = (viewOnceNext ? '<span class="ir-ic" data-ic="eye"></span>1|' : '') + f.name;
     await uploadAndSend(blob, blob.type === 'image/jpeg' ? 'jpg' : extOf(f), kind, label);
     viewOnceNext = false;
   } catch (e) { alert(e.message); }
@@ -77,7 +77,7 @@ function attachAction(t) {
   if (t === 'photo') pickFile('image/*', f => sendMediaFile(f, 'image'));
   else if (t === 'video') pickFile('video/*', f => sendMediaFile(f, 'video'));
   else if (t === 'doc') pickFile('.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.txt', async f => {
-    try { await uploadAndSend(f, extOf(f), 'document', '📄DOC|' + f.name + '|' + f.size); }
+    try { await uploadAndSend(f, extOf(f), 'document', '<span class="ir-ic" data-ic="doc"></span>DOC|' + f.name + '|' + f.size); }
     catch (e) { alert(e.message); }
   });
   else if (t === 'contact') contactPicker();
@@ -102,7 +102,7 @@ function contactPicker() {
   el.querySelectorAll('[data-c]').forEach(b => b.onclick = async () => {
     const u = friends.find(x => x.id === b.dataset.c);
     closeSheet();
-    await window.sendMessage('text', '👤CONTACT|' + JSON.stringify({
+    await window.sendMessage('text', '<span class="ir-ic" data-ic="contact"></span>CONTACT|' + JSON.stringify({
       name: IR().nameOf(u), username: u.username || '', phone: u.phone || '' })).catch(e => alert(e.message));
   });
 }
@@ -130,7 +130,7 @@ function pollComposer() {
     const opts = [...el.querySelectorAll('.poll-opt')].map(i => i.value.trim()).filter(Boolean);
     if (!q || opts.length < 2) { alert('Write a question and at least 2 options.'); return; }
     closeSheet();
-    await window.sendMessage('text', '📊POLL|' + JSON.stringify({ q, opts })).catch(e => alert(e.message));
+    await window.sendMessage('text', '<span class="ir-ic" data-ic="poll"></span>POLL|' + JSON.stringify({ q, opts })).catch(e => alert(e.message));
   };
 }
 function pollVotes() { try { return JSON.parse(localStorage.getItem('ir_poll_votes') || '{}'); } catch { return {}; } }
@@ -182,7 +182,7 @@ function eventComposer() {
     const name = $('evName').value.trim(), when = $('evWhen').value;
     if (!name || !when) { alert('Write event name and date/time.'); return; }
     closeSheet();
-    await window.sendMessage('text', '📅EVENT|' + JSON.stringify({
+    await window.sendMessage('text', '<span class="ir-ic" data-ic="event"></span>EVENT|' + JSON.stringify({
       name, when, place: $('evPlace').value.trim(), desc: $('evDesc').value.trim() }))
       .catch(e => alert(e.message));
   };
@@ -205,14 +205,14 @@ function gifPicker() {
     <button type="button" class="ghost wide" onclick="irCloseTools()">Close</button>`);
   el.querySelectorAll('[data-g]').forEach(b => b.onclick = async () => {
     closeSheet();
-    await window.sendMessage('text', '🎞GIF|' + b.dataset.g).catch(e => alert(e.message));
+    await window.sendMessage('text', '<span class="ir-ic" data-ic="gif"></span>GIF|' + b.dataset.g).catch(e => alert(e.message));
   });
   $('gifFile').onchange = () => { if ($('gifFile').files[0]) { closeSheet(); sendMediaFile($('gifFile').files[0], 'image'); } };
 }
 const PACKS = {
   Smileys: ['😀','😂','😍','😢','😮','😴','🤔','🥳'],
   Love: ['❤️','💕','🌹','😘','💖','🥰'],
-  Islamic: ['🤲','🕌','🌙','⭐','📿','☪️'],
+  Islamic: ['🤲','🕌','🌙','<span class="ir-ic" data-ic="star"></span>','📿','☪️'],
   Animals: ['🐱','🐶','🐰','🐧','🦁','🐼']
 };
 function customStickers() { try { return JSON.parse(localStorage.getItem('ir_custom_stickers') || '[]'); } catch { return []; } }
@@ -298,7 +298,7 @@ function liveLocation() {
   $('liveLocStart').onclick = () => {
     closeSheet();
     const send = () => navigator.geolocation.getCurrentPosition(p =>
-      window.sendMessage('location', `🛰LIVE|${p.coords.latitude},${p.coords.longitude}`).catch(() => {}),
+      window.sendMessage('location', `<span class="ir-ic" data-ic="satellite"></span>LIVE|${p.coords.latitude},${p.coords.longitude}`).catch(() => {}),
       () => { alert('Location not allowed.'); stopLiveLoc(); });
     send();
     stopLiveLoc();
@@ -306,7 +306,7 @@ function liveLocation() {
     setTimeout(stopLiveLoc, 15 * 60000);
     const bar = document.createElement('button');
     bar.id = 'liveLocBar'; bar.type = 'button';
-    bar.textContent = '🛰 Sharing live location — tap to stop';
+    bar.textContent = '<span class="ir-ic" data-ic="satellite"></span> Sharing live location — tap to stop';
     bar.onclick = stopLiveLoc;
     document.body.appendChild(bar);
   };
@@ -333,54 +333,54 @@ function enhanceMessages(msgs) {
     if (del.includes(m.id)) { el.remove(); return; }
     const body = m.body || '';
     // special encoded bodies
-    if (body.startsWith('📊POLL|')) {
+    if (body.startsWith('<span class="ir-ic" data-ic="poll"></span>POLL|')) {
       try {
         const p = JSON.parse(body.slice(7));
         el.querySelector('.quote')?.remove();
         el.childNodes.forEach(n => { if (n.nodeType === 3) n.remove(); });
         const box = document.createElement('div');
         box.className = 'poll-box'; box.dataset.mid = m.id;
-        box.innerHTML = `<b>📊 ${esc(p.q)}</b>` + p.opts.map((o, i) =>
+        box.innerHTML = `<b><span class="ir-ic" data-ic="poll"></span> ${esc(p.q)}</b>` + p.opts.map((o, i) =>
           `<button type="button" class="poll-opt-btn" data-poll-opt="${i}" onclick="irVotePoll('${m.id}',${i})">
              <span class="poll-bar"></span><span class="poll-label">${esc(o)}</span><span class="poll-n"></span></button>`).join('') +
           `<small class="poll-total"></small>`;
         el.insertBefore(box, el.querySelector('.mtime'));
         renderPollCounts(box);
       } catch {}
-    } else if (body.startsWith('📅EVENT|')) {
+    } else if (body.startsWith('<span class="ir-ic" data-ic="event"></span>EVENT|')) {
       try {
         const ev = JSON.parse(body.slice(8));
         el.childNodes.forEach(n => { if (n.nodeType === 3) n.remove(); });
         const box = document.createElement('div');
         box.className = 'event-box';
         const my = localStorage.getItem('ir_rsvp_' + m.id);
-        box.innerHTML = `<b>📅 ${esc(ev.name)}</b><br>${esc(new Date(ev.when).toLocaleString())}` +
-          (ev.place ? `<br>📍 ${esc(ev.place)}` : '') + (ev.desc ? `<br>${esc(ev.desc)}` : '') +
+        box.innerHTML = `<b><span class="ir-ic" data-ic="event"></span> ${esc(ev.name)}</b><br>${esc(new Date(ev.when).toLocaleString())}` +
+          (ev.place ? `<br><span class="ir-ic" data-ic="location"></span> ${esc(ev.place)}` : '') + (ev.desc ? `<br>${esc(ev.desc)}` : '') +
           `<div class="row"><button type="button" class="small ${my === 'yes' ? 'primary' : 'ghost'}" onclick="irRsvp('${m.id}','yes')">Going</button>
            <button type="button" class="small ${my === 'no' ? 'primary' : 'ghost'}" onclick="irRsvp('${m.id}','no')">Not going</button></div>`;
         el.insertBefore(box, el.querySelector('.mtime'));
       } catch {}
-    } else if (body.startsWith('👤CONTACT|')) {
+    } else if (body.startsWith('<span class="ir-ic" data-ic="contact"></span>CONTACT|')) {
       try {
         const c = JSON.parse(body.slice(10));
         el.childNodes.forEach(n => { if (n.nodeType === 3) n.remove(); });
         const box = document.createElement('div');
         box.className = 'contact-box';
-        box.innerHTML = `<b>👤 ${esc(c.name)}</b><br><small>@${esc(c.username)}${c.phone ? ' · +' + esc(c.phone) : ''}</small>
+        box.innerHTML = `<b><span class="ir-ic" data-ic="contact"></span> ${esc(c.name)}</b><br><small>@${esc(c.username)}${c.phone ? ' · +' + esc(c.phone) : ''}</small>
           <div class="row"><button type="button" class="small primary" onclick="irHandleProfileLink && irHandleProfileLink('?u=${esc(c.username)}')">Message / Add</button></div>`;
         el.insertBefore(box, el.querySelector('.mtime'));
       } catch {}
-    } else if (body.startsWith('🎞GIF|')) {
+    } else if (body.startsWith('<span class="ir-ic" data-ic="gif"></span>GIF|')) {
       el.childNodes.forEach(n => { if (n.nodeType === 3) n.remove(); });
       const s = document.createElement('span');
       s.className = 'gif-anim'; s.textContent = body.slice(6);
       el.insertBefore(s, el.querySelector('.mtime'));
-    } else if (body.startsWith('📄DOC|') && m.media_path) {
+    } else if (body.startsWith('<span class="ir-ic" data-ic="doc"></span>DOC|') && m.media_path) {
       const [, name, size] = body.split('|');
       el.childNodes.forEach(n => { if (n.nodeType === 3) n.remove(); });
       const box = document.createElement('div');
       box.className = 'doc-box';
-      box.innerHTML = `📄 <b>${esc(name || 'Document')}</b> <small>${size ? Math.round(size / 1024) + ' KB' : ''}</small>
+      box.innerHTML = `<span class="ir-ic" data-ic="doc"></span> <b>${esc(name || 'Document')}</b> <small>${size ? Math.round(size / 1024) + ' KB' : ''}</small>
         <button type="button" class="small primary">Download</button>`;
       box.querySelector('button').onclick = async () => {
         const url = await IR().signedUrl(m.media_path);
@@ -396,23 +396,23 @@ function enhanceMessages(msgs) {
       });
     }
     // view once media
-    if (body.startsWith('👁1|') && (m.kind === 'image' || m.kind === 'video' || m.kind === 'voice')) {
+    if (body.startsWith('<span class="ir-ic" data-ic="eye"></span>1|') && (m.kind === 'image' || m.kind === 'video' || m.kind === 'voice')) {
       const seenKey = 'ir_vo_seen_' + m.id;
       const mine = m.sender_id === me().id;
       if (!mine && localStorage.getItem(seenKey)) {
-        el.innerHTML = '<i>👁 View once — opened</i>';
+        el.innerHTML = '<i><span class="ir-ic" data-ic="eye"></span> View once — opened</i>';
       } else if (!mine) {
         const media = el.querySelector('img,video,audio');
         if (media) media.style.display = 'none';
         const btn = document.createElement('button');
         btn.type = 'button'; btn.className = 'primary small';
-        btn.textContent = '👁 View once — tap to open';
+        btn.textContent = '<span class="ir-ic" data-ic="eye"></span> View once — tap to open';
         btn.onclick = () => {
           localStorage.setItem(seenKey, '1');
           btn.remove();
           if (media) {
             media.style.display = '';
-            setTimeout(() => { el.innerHTML = '<i>👁 View once — opened</i>'; }, 15000);
+            setTimeout(() => { el.innerHTML = '<i><span class="ir-ic" data-ic="eye"></span> View once — opened</i>'; }, 15000);
           }
           alert('View once: it hides after 15 seconds. IR Call cannot stop screenshots.');
         };
@@ -431,7 +431,7 @@ function enhanceMessages(msgs) {
       el.appendChild(b);
     }
   });
-  loadPollVotes(msgs.filter(m => (m.body || '').startsWith('📊POLL|')).map(m => m.id));
+  loadPollVotes(msgs.filter(m => (m.body || '').startsWith('<span class="ir-ic" data-ic="poll"></span>POLL|')).map(m => m.id));
   showPinnedBanner();
 }
 function showPinnedBanner() {
@@ -443,7 +443,7 @@ function showPinnedBanner() {
     bar = document.createElement('div'); bar.id = 'pinnedMsgBar';
     const msgs = $('messages'); msgs.parentNode.insertBefore(bar, msgs);
   }
-  bar.innerHTML = `📌 <span class="grow">${esc(pin.text.slice(0, 80))}</span>
+  bar.innerHTML = `<span class="ir-ic" data-ic="pin"></span> <span class="grow">${esc(pin.text.slice(0, 80))}</span>
     <button type="button" class="iconbtn" onclick="irUnpinMsg()">✕</button>`;
 }
 window.irUnpinMsg = () => {
@@ -456,11 +456,11 @@ function msgToolsMenu(m, el) {
   const ageMin = (Date.now() - new Date(m.created_at)) / 60000;
   const sheetEl = sheet(`<h3>Message</h3>
     <button type="button" class="tools-row" data-a="copy">📋 Copy</button>
-    <button type="button" class="tools-row" data-a="star">⭐ ${starred().includes(m.id) ? 'Unstar' : 'Star'}</button>
-    <button type="button" class="tools-row" data-a="pin">📌 Pin in chat</button>
+    <button type="button" class="tools-row" data-a="star"><span class="ir-ic" data-ic="star"></span> ${starred().includes(m.id) ? 'Unstar' : 'Star'}</button>
+    <button type="button" class="tools-row" data-a="pin"><span class="ir-ic" data-ic="pin"></span> Pin in chat</button>
     ${mine && ageMin <= 15 && m.kind === 'text' ? '<button type="button" class="tools-row" data-a="edit">✏️ Edit (15 min limit)</button>' : ''}
-    <button type="button" class="tools-row" data-a="delme">🗑 Delete for me</button>
-    ${mine ? '<button type="button" class="tools-row danger-text" data-a="delevery">🗑 Delete for everyone</button>' : ''}
+    <button type="button" class="tools-row" data-a="delme"><span class="ir-ic" data-ic="trash"></span> Delete for me</button>
+    ${mine ? '<button type="button" class="tools-row danger-text" data-a="delevery"><span class="ir-ic" data-ic="trash"></span> Delete for everyone</button>' : ''}
     <button type="button" class="ghost wide" onclick="irCloseTools()">Close</button>`);
   sheetEl.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
     const a = b.dataset.a; closeSheet();
@@ -495,7 +495,7 @@ function msgToolsMenu(m, el) {
 }
 window.irStarredList = () => {
   const s = starred();
-  sheet(`<h3>⭐ Starred messages</h3><p class="note">${s.length} starred on this phone. Open a chat to see them marked ⭐.</p>
+  sheet(`<h3><span class="ir-ic" data-ic="star"></span> Starred messages</h3><p class="note">${s.length} starred on this phone. Open a chat to see them marked <span class="ir-ic" data-ic="star"></span>.</p>
     <button type="button" class="ghost wide" onclick="irCloseTools()">Close</button>`);
 };
 
@@ -569,7 +569,7 @@ function showRecording() {
   const bar = voiceBar(`<span class="rec-dot"></span><span id="recTime">0:00</span>
     <span class="grow muted">${rec.locked ? 'Locked — tap pause or stop' : 'Slide up to lock · slide left to cancel'}</span>
     <button type="button" class="small ghost" id="recPause">⏸ Pause</button>
-    <button type="button" class="small danger" id="recCancel">🗑</button>
+    <button type="button" class="small danger" id="recCancel"><span class="ir-ic" data-ic="trash"></span></button>
     <button type="button" class="small primary" id="recStop">⏹ Stop</button>`);
   rec.timer = setInterval(() => {
     const el = $('recTime'); if (!el || !rec) return;
@@ -587,12 +587,12 @@ function showPreview() {
   if (!rec || !rec.blob) return;
   const url = URL.createObjectURL(rec.blob);
   const bar = voiceBar(`<audio controls src="${url}" style="flex:1"></audio>
-    <button type="button" class="small ghost" id="recDiscard">🗑 Delete</button>
+    <button type="button" class="small ghost" id="recDiscard"><span class="ir-ic" data-ic="trash"></span> Delete</button>
     <button type="button" class="small primary" id="recSend">Send ➤</button>`);
   $('recDiscard').onclick = () => { rec = null; bar.hidden = true; };
   $('recSend').onclick = async () => {
     const { blob, ext } = rec; rec = null; bar.hidden = true;
-    try { await uploadAndSend(blob, ext, 'voice', (viewOnceNext ? '👁1|' : '') + 'Voice message'); viewOnceNext = false; }
+    try { await uploadAndSend(blob, ext, 'voice', (viewOnceNext ? '<span class="ir-ic" data-ic="eye"></span>1|' : '') + 'Voice message'); viewOnceNext = false; }
     catch (e) { alert(e.message); }
   };
 }
@@ -640,18 +640,18 @@ window.irVoiceChat = async () => {
     showVoiceChat();
     (chat.memberProfiles || []).filter(u => u.id !== me().id).forEach(u =>
       window.__irCall.signal(u.id, 'vc-join', { convId: chat.id }).catch(() => {}));
-    window.sendMessage('text', '🎙 Voice chat started — open this group and tap ＋ → Voice chat to join (no ring).').catch(() => {});
+    window.sendMessage('text', '<span class="ir-ic" data-ic="mic"></span> Voice chat started — open this group and tap ＋ → Voice chat to join (no ring).').catch(() => {});
   } catch { alert('Microphone not allowed.'); }
 };
 function showVoiceChat() {
   const chat = IR().currentChat;
   const names = [IR().nameOf(me()) + ' (you)', ...Object.values(vc.members)];
-  const el = sheet(`<h3>🎙 Voice chat</h3>
+  const el = sheet(`<h3><span class="ir-ic" data-ic="mic"></span> Voice chat</h3>
     <p class="note">${esc(chat ? chat.name || 'Group' : '')} · no ring, join/leave any time</p>
     <div id="vcMembers">${names.map(n => `<div class="item">${IR().avatarHtml(n)}<span class="grow"><b>${esc(n)}</b></span>🔊</div>`).join('')}</div>
     <div id="vcAudios"></div>
     <div class="row">
-      <button type="button" class="ghost" id="vcMute">${vc.muted ? '🔇 Unmute' : '🎤 Mute'}</button>
+      <button type="button" class="ghost" id="vcMute">${vc.muted ? '🔇 Unmute' : '<span class="ir-ic" data-ic="mic"></span> Mute'}</button>
       <button type="button" class="danger" id="vcLeave">Leave</button>
     </div>`);
   $('vcMute').onclick = () => {
@@ -704,7 +704,7 @@ window.irExtraSignal = async s => {
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
         await window.__irCall.signal(s.from, 'vc-offer', { type: offer.type, sdp: offer.sdp });
-      } else if (window.irNotify) irNotify('🎙 Voice chat', (s.fromName || 'Someone') + ' started a voice chat in your group');
+      } else if (window.irNotify) irNotify('<span class="ir-ic" data-ic="mic"></span> Voice chat', (s.fromName || 'Someone') + ' started a voice chat in your group');
       return true;
     }
     if (!vc) return true;
@@ -736,11 +736,11 @@ function init() {
   const menu = $('menuDrop');
   if (menu && !$('starredMenuBtn')) {
     const b = document.createElement('button');
-    b.type = 'button'; b.id = 'starredMenuBtn'; b.textContent = '⭐ Starred messages';
+    b.type = 'button'; b.id = 'starredMenuBtn'; b.textContent = '<span class="ir-ic" data-ic="star"></span> Starred messages';
     b.onclick = () => { menu.hidden = true; window.irStarredList(); };
     menu.appendChild(b);
     const cl = document.createElement('button');
-    cl.type = 'button'; cl.textContent = '🔗 Create call link';
+    cl.type = 'button'; cl.textContent = '<span class="ir-ic" data-ic="link"></span> Create call link';
     cl.onclick = () => { menu.hidden = true; window.irCreateCallLink && irCreateCallLink(); };
     menu.appendChild(cl);
   }

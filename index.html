@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>IR Call — Chat</title>
 <style>[hidden]{display:none!important}</style>
-<link rel="stylesheet" href="styles.css?v=20">
+<link rel="stylesheet" href="styles.css?v=21">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b7a6e">
 <meta name="mobile-web-app-capable" content="yes">
@@ -113,7 +113,7 @@
 
   <!-- Updates tab: Status + Groups (Channels live in the menu). -->
   <div id="viewUpdates" class="view" hidden>
-   <h2 class="section wa-head">Status <span class="lock-ic" title="Status privacy">🔒</span></h2>
+   <h2 class="section wa-head">Status <span class="lock-ic" title="Status privacy"><span class="ir-ic" data-ic="lock"></span></span></h2>
    <div id="storiesRow">
     <div id="stories" class="stories"></div>
    </div>
@@ -151,13 +151,13 @@
   <!-- Contacts tab -->
   <div id="viewContacts" class="view" hidden>
    <div class="newchat-rows">
-    <button class="item clickable nc-row" type="button" onclick="openNewGroup()"><span class="nc-ic">👥</span><span class="grow"><span class="name">New group</span></span></button>
-    <button class="item clickable nc-row" type="button" onclick="document.getElementById('searchQ').focus()"><span class="nc-ic">👤</span><span class="grow"><span class="name">New contact</span></span><span class="nc-qr" onclick="event.stopPropagation();openProfileShare()" title="QR code">▦</span></button>
-    <button class="item clickable nc-row" type="button" onclick="showTab('Communities');irCreateCommunity()"><span class="nc-ic">🏘️</span><span class="grow"><span class="name">New community</span></span></button>
-    <button class="item clickable nc-row" type="button" onclick="document.getElementById('settingsView').hidden=false;openSettingsSection('events')"><span class="nc-ic">📅</span><span class="grow"><span class="name">New event</span></span></button>
+    <button class="item clickable nc-row" type="button" onclick="openNewGroup()"><span class="nc-ic"><span class="ir-ic" data-ic="group"></span></span><span class="grow"><span class="name">New group</span></span></button>
+    <button class="item clickable nc-row" type="button" onclick="document.getElementById('searchQ').focus()"><span class="nc-ic"><span class="ir-ic" data-ic="contact"></span></span><span class="grow"><span class="name">New contact</span></span><span class="nc-qr" onclick="event.stopPropagation();openProfileShare()" title="QR code"><span class="ir-ic" data-ic="qr"></span></span></button>
+    <button class="item clickable nc-row" type="button" onclick="showTab('Communities');irCreateCommunity()"><span class="nc-ic"><span class="ir-ic" data-ic="community"></span></span><span class="grow"><span class="name">New community</span></span></button>
+    <button class="item clickable nc-row" type="button" onclick="document.getElementById('settingsView').hidden=false;openSettingsSection('events')"><span class="nc-ic"><span class="ir-ic" data-ic="event"></span></span><span class="grow"><span class="name">New event</span></span></button>
    </div>
    <h2 class="section contacts-head">Contacts on IR Call</h2>
-   <div class="item clickable" onclick="openNotes()"><span class="nc-ic you-ic">🗒️</span><span class="grow"><span class="name">You</span><span class="preview" style="display:block">Message yourself for personal notes</span></span></div>
+   <div class="item clickable" onclick="openNotes()"><span class="nc-ic you-ic"><span class="ir-ic" data-ic="note"></span></span><span class="grow"><span class="name">You</span><span class="preview" style="display:block">Message yourself for personal notes</span></span></div>
    <div id="friends" class="list"></div>
    <h2 class="section">Find friends</h2>
    <div class="pad row">
@@ -189,11 +189,11 @@
     <button id="saveProfile" class="primary wide">Save profile</button>
    </div>
    <div class="settings-list">
-    <button class="settings-row" type="button" onclick="openSettings()"><span class="sicon">⚙️</span><span class="grow"><b>Settings</b><small>Account, privacy, chats, notifications</small></span><span class="chev">›</span></button>
-    <button class="settings-row" type="button" onclick="openSettings('profile')"><span class="sicon">👤</span><span class="grow"><b>Account</b><small>Username, name and bio</small></span><span class="chev">›</span></button>
-    <a class="settings-row" href="privacy.html" target="_blank" rel="noopener"><span class="sicon">🔒</span><span class="grow"><b>Privacy</b><small>How IR Call uses your data</small></span><span class="chev">›</span></a>
-    <button class="settings-row" type="button" onclick="alert('IR Call — chat, voice and video calls with friends. Free, no SMS codes.')"><span class="sicon">ℹ️</span><span class="grow"><b>About IR Call</b><small>Version and help</small></span><span class="chev">›</span></button>
-    <button id="logout" class="settings-row danger-row" type="button"><span class="sicon">🚪</span><span class="grow"><b>Log out</b><small>Sign out of this device</small></span><span class="chev">›</span></button>
+    <button class="settings-row" type="button" onclick="openSettings()"><span class="sicon"><span class="ir-ic" data-ic="gear"></span></span><span class="grow"><b>Settings</b><small>Account, privacy, chats, notifications</small></span><span class="chev">›</span></button>
+    <button class="settings-row" type="button" onclick="openSettings('profile')"><span class="sicon"><span class="ir-ic" data-ic="contact"></span></span><span class="grow"><b>Account</b><small>Username, name and bio</small></span><span class="chev">›</span></button>
+    <a class="settings-row" href="privacy.html" target="_blank" rel="noopener"><span class="sicon"><span class="ir-ic" data-ic="lock"></span></span><span class="grow"><b>Privacy</b><small>How IR Call uses your data</small></span><span class="chev">›</span></a>
+    <button class="settings-row" type="button" onclick="alert('IR Call — chat, voice and video calls with friends. Free, no SMS codes.')"><span class="sicon"><span class="ir-ic" data-ic="info"></span></span><span class="grow"><b>About IR Call</b><small>Version and help</small></span><span class="chev">›</span></button>
+    <button id="logout" class="settings-row danger-row" type="button"><span class="sicon"><span class="ir-ic" data-ic="logout"></span></span><span class="grow"><b>Log out</b><small>Sign out of this device</small></span><span class="chev">›</span></button>
    </div>
   </div>
 
@@ -276,7 +276,7 @@
    <button id="ngNext" class="fab-green fab-fixed" type="button" aria-label="Next" hidden>→</button>
   </div>
   <div id="ngStep2" hidden>
-   <div class="ng-name-row"><span class="nc-ic big">📷</span><input id="groupName" placeholder="Group name"></div>
+   <div class="ng-name-row"><span class="nc-ic big"><span class="ir-ic" data-ic="camera"></span></span><input id="groupName" placeholder="Group name"></div>
    <p class="note pad">Group name and members can be changed later in group info.</p>
    <div id="ngMembersPreview" class="list"></div>
    <button id="createGroup" class="fab-green fab-fixed" type="button" aria-label="Create group">✓</button>
@@ -307,8 +307,8 @@
   <header class="story-top">
    <button id="storyComposerBack" class="iconbtn light" aria-label="Back" type="button">✕</button>
    <span class="grow"></span>
-   <button id="storyLiveCam" class="iconbtn light" type="button" aria-label="Camera">📷</button>
-   <label class="iconbtn light" aria-label="Gallery">🖼️<input id="storyFile" type="file" accept="image/*,video/*" hidden></label>
+   <button id="storyLiveCam" class="iconbtn light story-ic" type="button" aria-label="Camera"><span class="ir-ic" data-ic="camera" data-ic-size="30"></span></button>
+   <label class="iconbtn light story-ic" aria-label="Gallery"><span class="ir-ic" data-ic="image" data-ic-size="30"></span><input id="storyFile" type="file" accept="image/*,video/*" hidden></label>
    <input id="storyCamera" type="file" accept="image/*,video/*" capture="environment" hidden>
   </header>
   <button id="storySnap" class="story-snap" type="button" hidden aria-label="Take photo"></button>
@@ -322,9 +322,9 @@
    <div class="story-bgs"><button type="button" class="story-bg-dot" data-bg="#0b7a6e" style="background:#0b7a6e" aria-label="Background"></button><button type="button" class="story-bg-dot" data-bg="#7c3aed" style="background:#7c3aed" aria-label="Background"></button><button type="button" class="story-bg-dot" data-bg="#db2777" style="background:#db2777" aria-label="Background"></button><button type="button" class="story-bg-dot" data-bg="#ea580c" style="background:#ea580c" aria-label="Background"></button><button type="button" class="story-bg-dot" data-bg="#2563eb" style="background:#2563eb" aria-label="Background"></button><button type="button" class="story-bg-dot" data-bg="#111827" style="background:#111827" aria-label="Background"></button><button type="button" class="story-bg-dot" data-bg="#b45309" style="background:#b45309" aria-label="Background"></button><button type="button" class="story-bg-dot" data-bg="#047857" style="background:#047857" aria-label="Background"></button><button type="button" class="story-bg-dot" data-bg="#be123c" style="background:#be123c" aria-label="Background"></button><button type="button" class="story-bg-dot" data-bg="#4338ca" style="background:#4338ca" aria-label="Background"></button></div>
   </div>
   <div class="story-bottom">
-   <button id="storyPrivacyBtn" class="story-privacy" type="button">👥 My friends</button>
+   <button id="storyPrivacyBtn" class="story-privacy" type="button"><span class="ir-ic" data-ic="group"></span> My friends</button>
    <input id="storyText" placeholder="Type status / caption…">
-   <button id="storyClearMedia" class="iconbtn light" type="button" aria-label="Remove photo">🗑</button>
+   <button id="storyClearMedia" class="iconbtn light" type="button" aria-label="Remove photo"><span class="ir-ic" data-ic="trash"></span></button>
    <button id="postStory" class="story-send" type="button" aria-label="Post status">
     <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M3 20v-6l8-2-8-2V4l19 8-19 8z"/></svg>
    </button>
@@ -383,7 +383,7 @@
    <div id="groupCreated" class="muted small"></div>
   </div>
   <label id="groupPhotoRow" class="settings-row" style="cursor:pointer">
-   <span class="sicon">🖼️</span>
+   <span class="sicon"><span class="ir-ic" data-ic="image"></span></span>
    <span class="grow"><b>Group photo</b><small>Admins can change the group photo/cover</small></span>
    <span class="chev">›</span>
    <input id="groupPhotoInput" type="file" accept="image/*" hidden>
@@ -393,7 +393,7 @@
   <div id="groupAddList" hidden></div>
   <h2 class="section" id="groupMembersTitle">Members</h2>
   <div id="groupMembersList" class="list"></div>
-  <button id="leaveGroup" class="settings-row danger-row" type="button"><span class="sicon">🚪</span><span class="grow"><b>Leave group</b></span></button>
+  <button id="leaveGroup" class="settings-row danger-row" type="button"><span class="sicon"><span class="ir-ic" data-ic="logout"></span></span><span class="grow"><b>Leave group</b></span></button>
   <p id="groupInfoError" class="error pad"></p>
  </div>
 </div>
@@ -420,12 +420,12 @@
   <div class="ctl"><button id="speakerBtn" class="ctlbtn" type="button" aria-label="Speaker"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg></button><span id="speakerLabel">Speaker</span></div>
   <div class="ctl"><button id="addBtn" class="ctlbtn" type="button" aria-label="Add participant"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M15 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm-9 8c0-2.7 4-4 9-4 1.2 0 2.3.1 3.3.3A6.9 6.9 0 0 0 17 20H6zm13-9h2v3h3v2h-3v3h-2v-3h-3v-2h3z" transform="translate(-1 0)"/></svg></button><span>Add</span></div>
   <div class="ctl"><button id="holdBtn" class="ctlbtn" type="button" aria-label="Hold">⏸</button><span>Hold</span></div>
-  <div class="ctl"><button id="flipBtn" class="ctlbtn" type="button" aria-label="Flip camera">🔄</button><span>Flip</span></div>
-  <div class="ctl"><button id="filterBtn" class="ctlbtn" type="button" aria-label="Background filter">🌫️</button><span>Filter</span></div>
-  <div class="ctl"><button id="pipBtn" class="ctlbtn" type="button" aria-label="Picture in picture">🖼️</button><span>PiP</span></div>
-  <div class="ctl"><button id="screenBtn" class="ctlbtn" type="button" aria-label="Share screen">🖥️</button><span>Screen</span></div>
-  <div class="ctl"><button id="outputBtn" class="ctlbtn" type="button" aria-label="Audio output">🎧</button><span>Output</span></div>
-  <div class="ctl"><button id="callLinkBtn" class="ctlbtn" type="button" aria-label="Call link">🔗</button><span>Link</span></div>
+  <div class="ctl"><button id="flipBtn" class="ctlbtn" type="button" aria-label="Flip camera"><span class="ir-ic" data-ic="flip"></span></button><span>Flip</span></div>
+  <div class="ctl"><button id="filterBtn" class="ctlbtn" type="button" aria-label="Background filter"><span class="ir-ic" data-ic="filter"></span></button><span>Filter</span></div>
+  <div class="ctl"><button id="pipBtn" class="ctlbtn" type="button" aria-label="Picture in picture"><span class="ir-ic" data-ic="image"></span></button><span>PiP</span></div>
+  <div class="ctl"><button id="screenBtn" class="ctlbtn" type="button" aria-label="Share screen"><span class="ir-ic" data-ic="screen"></span></button><span>Screen</span></div>
+  <div class="ctl"><button id="outputBtn" class="ctlbtn" type="button" aria-label="Audio output"><span class="ir-ic" data-ic="headphone"></span></button><span>Output</span></div>
+  <div class="ctl"><button id="callLinkBtn" class="ctlbtn" type="button" aria-label="Call link"><span class="ir-ic" data-ic="link"></span></button><span>Link</span></div>
   <div class="ctl"><button id="endCallBtn" class="ctlbtn end" type="button" aria-label="End call"><svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M12 9c-1.6 0-3.2.3-4.7.8L5 7.5A16.9 16.9 0 0 1 12 6c2.5 0 4.9.5 7 1.5l-2.3 2.3C15.2 9.3 13.6 9 12 9zM4.3 8.2 2 10.5A20.9 20.9 0 0 0 12 22a20.9 20.9 0 0 0 10-11.5l-2.3-2.3a17 17 0 0 1-15.4 0z" transform="rotate(135 12 12)"/></svg></button><span>End</span></div>
  </div>
 </div>
@@ -444,12 +444,13 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="config.js?v=20"></script>
-<script src="app.js?v=20"></script>
-<script src="calls.js?v=20"></script>
-<script src="settings.js?v=20"></script>
-<script src="features.js?v=20"></script>
-<script src="tools.js?v=20"></script>
+<script src="icons.js?v=21"></script>
+<script src="config.js?v=21"></script>
+<script src="app.js?v=21"></script>
+<script src="calls.js?v=21"></script>
+<script src="settings.js?v=21"></script>
+<script src="features.js?v=21"></script>
+<script src="tools.js?v=21"></script>
 <script>
 if('serviceWorker' in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!swReloaded){swReloaded=true;location.reload();}});window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{});});}
 </script>

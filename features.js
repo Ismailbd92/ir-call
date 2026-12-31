@@ -80,7 +80,7 @@ window.irAfterSend = (kind, body) => {
   const chat = IR().currentChat;
   if (!chat) return;
   const text = kind === 'text' ? String(body).replace(/^↩ [^\n]*\n---\n/, '').slice(0, 90)
-    : kind === 'image' ? '📷 Photo' : kind === 'voice' ? '🎤 Voice message' : 'New message';
+    : kind === 'image' ? '<span class="ir-ic" data-ic="camera"></span> Photo' : kind === 'voice' ? '<span class="ir-ic" data-ic="mic"></span> Voice message' : 'New message';
   (chat.memberProfiles || []).filter(u => u.id !== me().id)
     .forEach(u => window.irPushNotify(u.id, IR().nameOf(me()), text, 'msg-' + chat.id));
 };
@@ -222,7 +222,7 @@ function openMsgMenu(msgEl) {
       <button type="button" data-act="reply">↩ Reply</button>
       <button type="button" data-act="forward">↪ Forward</button>
       ${mine ? '<button type="button" data-act="edit">✏️ Edit</button>' : ''}
-      ${mine ? '<button type="button" data-act="delete" class="danger-text">🗑 Delete</button>' : ''}
+      ${mine ? '<button type="button" data-act="delete" class="danger-text"><span class="ir-ic" data-ic="trash"></span> Delete</button>' : ''}
       <button type="button" data-act="close">Close</button>
     </div>`;
   document.body.appendChild(menu);
@@ -654,7 +654,7 @@ window.openProfileShare = async () => {
       <div class="send-via">Send link via</div>
       <div class="send-row">
         <button id="shareLinkBtn" type="button"><span class="send-ic">↗</span>Share</button>
-        <a class="btnlink" href="sms:?&body=${encodeURIComponent('Chat with me on IR Call: ' + link)}"><span class="send-ic">💬</span>SMS</a>
+        <a class="btnlink" href="sms:?&body=${encodeURIComponent('Chat with me on IR Call: ' + link)}"><span class="send-ic"><span class="ir-ic" data-ic="chat"></span></span>SMS</a>
         <button id="copyLinkBtn" type="button"><span class="send-ic">⧉</span>Copy</button>
       </div>
     </div>

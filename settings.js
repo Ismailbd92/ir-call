@@ -202,36 +202,36 @@ function renderHome() {
   title(nameOf(me));
   const photo = (typeof myPhoto === 'function') ? myPhoto() : '';
   const rows = [
-    ['subscriptions', '💎', 'Subscriptions', 'Explore premium benefits'],
-    ['linkedDevices', '💻', 'Linked devices', 'Use IR Call on other devices'],
-    ['account', '🔑', 'Account', 'Security notifications, change number'],
-    ['privacy', '🔒', 'Privacy', 'Blocked accounts, disappearing messages'],
-    ['lists', '🗂️', 'Lists', 'Manage people and groups'],
-    ['chats', '💬', 'Chats', 'Chat history, backup'],
-    ['appearance', '🎨', 'Appearance', 'Chat theme, app icon, app theme'],
-    ['broadcasts', '📣', 'Broadcasts', 'Manage lists and send broadcasts'],
-    ['events', '📅', 'Events', 'View and manage events'],
-    ['notifications', '🔔', 'Notifications', 'Message, group & call tones'],
-    ['storage', '🗄️', 'Storage and data', 'Network usage, auto-download'],
-    ['parental', '👨‍👩‍👧', 'Parental controls', 'Settings for your family'],
-    ['accessibility', '♿', 'Accessibility', 'Increase contrast, animation'],
-    ['appLanguage', '🌐', 'App language', 'English (device\'s language)'],
-    ['help', '❓', 'Help and feedback', 'Help Center, contact us, privacy policy'],
-    ['invite', '👥', 'Invite a friend', ''],
-    ['appUpdates', '⬆️', 'App updates', ''],
-    ['accountsCenter', '♾️', 'Accounts Center', 'Control your phone, email and Google logins'],
-    ['business', '🏪', 'Business', 'Profile, catalog and tools']
+    ['subscriptions', '<span class="ir-ic" data-ic="subscription"></span>', 'Subscriptions', 'Explore premium benefits'],
+    ['linkedDevices', '<span class="ir-ic" data-ic="devices"></span>', 'Linked devices', 'Use IR Call on other devices'],
+    ['account', '<span class="ir-ic" data-ic="key"></span>', 'Account', 'Security notifications, change number'],
+    ['privacy', '<span class="ir-ic" data-ic="lock"></span>', 'Privacy', 'Blocked accounts, disappearing messages'],
+    ['lists', '<span class="ir-ic" data-ic="lists"></span>', 'Lists', 'Manage people and groups'],
+    ['chats', '<span class="ir-ic" data-ic="chat"></span>', 'Chats', 'Chat history, backup'],
+    ['appearance', '<span class="ir-ic" data-ic="appearance"></span>', 'Appearance', 'Chat theme, app icon, app theme'],
+    ['broadcasts', '<span class="ir-ic" data-ic="broadcast"></span>', 'Broadcasts', 'Manage lists and send broadcasts'],
+    ['events', '<span class="ir-ic" data-ic="event"></span>', 'Events', 'View and manage events'],
+    ['notifications', '<span class="ir-ic" data-ic="bell"></span>', 'Notifications', 'Message, group & call tones'],
+    ['storage', '<span class="ir-ic" data-ic="storage"></span>', 'Storage and data', 'Network usage, auto-download'],
+    ['parental', '<span class="ir-ic" data-ic="parental"></span>', 'Parental controls', 'Settings for your family'],
+    ['accessibility', '<span class="ir-ic" data-ic="accessibility"></span>', 'Accessibility', 'Increase contrast, animation'],
+    ['appLanguage', '<span class="ir-ic" data-ic="globe"></span>', 'App language', 'English (device\'s language)'],
+    ['help', '<span class="ir-ic" data-ic="help"></span>', 'Help and feedback', 'Help Center, contact us, privacy policy'],
+    ['invite', '<span class="ir-ic" data-ic="group"></span>', 'Invite a friend', ''],
+    ['appUpdates', '<span class="ir-ic" data-ic="update"></span>', 'App updates', ''],
+    ['accountsCenter', '<span class="ir-ic" data-ic="accounts"></span>', 'Accounts Center', 'Control your phone, email and Google logins'],
+    ['business', '<span class="ir-ic" data-ic="business"></span>', 'Business', 'Profile, catalog and tools']
   ];
   body().innerHTML = `
    <button class="settings-profile-head" type="button" onclick="openSettingsSection('profile')">
     <span class="status-bubble">${esc(me.bio || "Right now I'm…")}</span>
-    <span class="avatar big-avatar" style="background:#d7e3e0;color:#8fa8a3">${photo ? `<img src="${esc(photo)}" alt="">` : '👤'}</span>
+    <span class="avatar big-avatar" style="background:#d7e3e0;color:#8fa8a3">${photo ? `<img src="${esc(photo)}" alt="">` : '<span class="ir-ic" data-ic="contact"></span>'}</span>
     <span class="settings-name">${esc(nameOf(me))} <span class="chev">⌄</span></span>
    </button>
    <div class="settings-list">
     ${rows.map(r => row(r[1], r[2], r[3], `openSettingsSection('${r[0]}')`)).join('')}
     <button class="settings-row danger-row" type="button" onclick="document.getElementById('logout').click()">
-     <span class="sicon">🚪</span><span class="grow"><b>Log out</b><small>Sign out of this device</small></span>
+     <span class="sicon"><span class="ir-ic" data-ic="logout"></span></span><span class="grow"><b>Log out</b><small>Sign out of this device</small></span>
      <span class="chev">›</span></button>
    </div>
    ${note('Settings save on this phone' + (window.__irSettingsSynced ? ' and sync to your account.' : '. Account sync needs one server update (settings-full.sql); until then they stay on this device.'))}`;
@@ -291,15 +291,15 @@ SECTIONS.profile = () => {
 SECTIONS.account = () => {
   title('Account');
   body().innerHTML = `<div class="settings-list">
-   ${row('🛡️', 'Security notifications', S.securityNotif ? 'On' : 'Off', "irOpenSub('securityNotif')")}
+   ${row('<span class="ir-ic" data-ic="shield"></span>', 'Security notifications', S.securityNotif ? 'On' : 'Off', "irOpenSub('securityNotif')")}
    ${row('🔐', 'Passkeys', 'Sign in with fingerprint or face', "irOpenSub('passkeys')")}
-   ${row('✉️', 'Email address', esc(isPhoneEmail(me.email) ? 'Not added' : me.email), "irOpenSub('email')")}
+   ${row('<span class="ir-ic" data-ic="mail"></span>', 'Email address', esc(isPhoneEmail(me.email) ? 'Not added' : me.email), "irOpenSub('email')")}
    ${row('2️⃣', 'Two-step verification', S.twoStepHash ? 'PIN is on' : 'Off', "irOpenSub('twoStep')")}
-   ${row('📱', 'Change number', esc(phoneOfEmail(me.email) || 'No phone number'), "irOpenSub('changeNumber')")}
-   ${row('🔑', 'Change password', '', "irOpenSub('password')")}
-   ${row('📄', 'Request account info', 'Download your IR Call data', "irOpenSub('accountInfo')")}
+   ${row('<span class="ir-ic" data-ic="devices"></span>', 'Change number', esc(phoneOfEmail(me.email) || 'No phone number'), "irOpenSub('changeNumber')")}
+   ${row('<span class="ir-ic" data-ic="key"></span>', 'Change password', '', "irOpenSub('password')")}
+   ${row('<span class="ir-ic" data-ic="doc"></span>', 'Request account info', 'Download your IR Call data', "irOpenSub('accountInfo')")}
    ${row('🚩', 'Report', 'Report a person or a problem', "irOpenSub('report')")}
-   ${row('🗑️', 'Delete account', '', "irOpenSub('deleteAccount')")}
+   ${row('<span class="ir-ic" data-ic="trash"></span>', 'Delete account', '', "irOpenSub('deleteAccount')")}
   </div>`;
 };
 SECTIONS.securityNotif = () => {
@@ -518,20 +518,20 @@ const VIS = [['everyone', 'Everyone'], ['friends', 'My friends'], ['nobody', 'No
 SECTIONS.privacy = () => {
   title('Privacy');
   body().innerHTML = `<div class="settings-list">
-   ${row('🕐', 'Last seen and online', S.lastSeen, "irOpenSub('lastSeen')")}
-   ${row('🖼️', 'Profile photo', S.photoPrivacy, "irOpenSub('photoPrivacy')")}
-   ${row('ℹ️', 'About', S.aboutPrivacy, "irOpenSub('aboutPrivacy')")}
-   ${row('🔗', 'Links', S.linksPrivacy, "irOpenSub('linksPrivacy')")}
+   ${row('<span class="ir-ic" data-ic="clock"></span>', 'Last seen and online', S.lastSeen, "irOpenSub('lastSeen')")}
+   ${row('<span class="ir-ic" data-ic="image"></span>', 'Profile photo', S.photoPrivacy, "irOpenSub('photoPrivacy')")}
+   ${row('<span class="ir-ic" data-ic="info"></span>', 'About', S.aboutPrivacy, "irOpenSub('aboutPrivacy')")}
+   ${row('<span class="ir-ic" data-ic="link"></span>', 'Links', S.linksPrivacy, "irOpenSub('linksPrivacy')")}
    ${row('⭕', 'Status', S.statusPrivacy, "irOpenSub('statusPrivacy')")}
    ${row('✓✓', 'Read receipts', S.readReceipts ? 'On' : 'Off', "irOpenSub('readReceipts')")}
    ${row('⏳', 'Default message timer', timerLabel(S.defaultTimer), "irOpenSub('defaultTimer')")}
-   ${row('👥', 'Groups', 'Who can add you: ' + S.groupsAdd, "irOpenSub('groupsAdd')")}
+   ${row('<span class="ir-ic" data-ic="group"></span>', 'Groups', 'Who can add you: ' + S.groupsAdd, "irOpenSub('groupsAdd')")}
    ${row('😀', 'Avatar stickers', S.avatarStickers ? 'On' : 'Off', "irOpenSub('avatarStickers')")}
-   ${row('📍', 'Live location', liveWatch ? 'Sharing now' : 'Off', "irOpenSub('liveLocation')")}
-   ${row('🚫', 'Blocked contacts', '', "irOpenSub('blocked')")}
-   ${row('🔒', 'App lock', S.appLockHash ? 'PIN is on' : 'Off', "irOpenSub('appLock')")}
-   ${row('💬', 'Chat lock', S.lockedChats.length + ' locked', "irOpenSub('chatLock')")}
-   ${row('🛡️', 'Advanced', 'Protect IP, link previews', "irOpenSub('advanced')")}
+   ${row('<span class="ir-ic" data-ic="location"></span>', 'Live location', liveWatch ? 'Sharing now' : 'Off', "irOpenSub('liveLocation')")}
+   ${row('<span class="ir-ic" data-ic="block"></span>', 'Blocked contacts', '', "irOpenSub('blocked')")}
+   ${row('<span class="ir-ic" data-ic="lock"></span>', 'App lock', S.appLockHash ? 'PIN is on' : 'Off', "irOpenSub('appLock')")}
+   ${row('<span class="ir-ic" data-ic="chat"></span>', 'Chat lock', S.lockedChats.length + ' locked', "irOpenSub('chatLock')")}
+   ${row('<span class="ir-ic" data-ic="shield"></span>', 'Advanced', 'Protect IP, link previews', "irOpenSub('advanced')")}
   </div>`;
 };
 function timerLabel(sec) {
@@ -661,13 +661,13 @@ SECTIONS.advanced = () => {
 SECTIONS.chats = () => {
   title('Chats');
   body().innerHTML = `<div class="settings-list">
-   ${row('🎨', 'Theme', S.theme, "irOpenSub('theme')")}
-   ${row('🖼️', 'Chat wallpaper', S.wallpaper, "irOpenSub('wallpaper')")}
+   ${row('<span class="ir-ic" data-ic="appearance"></span>', 'Theme', S.theme, "irOpenSub('theme')")}
+   ${row('<span class="ir-ic" data-ic="image"></span>', 'Chat wallpaper', S.wallpaper, "irOpenSub('wallpaper')")}
    ${row('↵', 'Enter is send', S.enterIsSend ? 'On' : 'Off', "irOpenSub('enterSend')")}
-   ${row('📷', 'Media visibility', S.mediaVisibility ? 'Save photos' : 'Off', "irOpenSub('mediaVisibility')")}
-   ${row('🗄️', 'Keep chats archived', S.keepArchived ? 'On' : 'Off', "irOpenSub('keepArchived')")}
+   ${row('<span class="ir-ic" data-ic="camera"></span>', 'Media visibility', S.mediaVisibility ? 'Save photos' : 'Off', "irOpenSub('mediaVisibility')")}
+   ${row('<span class="ir-ic" data-ic="storage"></span>', 'Keep chats archived', S.keepArchived ? 'On' : 'Off', "irOpenSub('keepArchived')")}
    ${row('🔠', 'Font size', S.fontSize, "irOpenSub('fontSize')")}
-   ${row('🎤', 'Voice message transcripts', S.voiceTranscripts ? 'On' : 'Off', "irOpenSub('transcripts')")}
+   ${row('<span class="ir-ic" data-ic="mic"></span>', 'Voice message transcripts', S.voiceTranscripts ? 'On' : 'Off', "irOpenSub('transcripts')")}
    ${row('💾', 'Chat backup', 'Export or import a backup file', "irOpenSub('backup')")}
    ${row('🔁', 'Transfer chats', 'Move chats to another phone', "irOpenSub('transfer')")}
    ${row('🕘', 'Chat history', 'Export, archive, clear, delete', "irOpenSub('chatHistory')")}
@@ -908,11 +908,11 @@ SECTIONS.notifications = () => {
 SECTIONS.storage = () => {
   title('Storage and data');
   body().innerHTML = `<div class="settings-list">
-   ${row('🗄️', 'Manage storage', '', "irOpenSub('manageStorage')")}
+   ${row('<span class="ir-ic" data-ic="storage"></span>', 'Manage storage', '', "irOpenSub('manageStorage')")}
    ${row('📶', 'Network usage', '', "irOpenSub('networkUsage')")}
-   ${row('⬇️', 'Media auto-download', S.autoDownload, "irOpenSub('autoDownload')")}
-   ${row('🖼️', 'Upload quality', S.uploadQuality, "irOpenSub('uploadQuality')")}
-   ${row('🛡️', 'Proxy settings', 'Coming soon', "irOpenSub('proxy')")}
+   ${row('<span class="ir-ic" data-ic="download"></span>', 'Media auto-download', S.autoDownload, "irOpenSub('autoDownload')")}
+   ${row('<span class="ir-ic" data-ic="image"></span>', 'Upload quality', S.uploadQuality, "irOpenSub('uploadQuality')")}
+   ${row('<span class="ir-ic" data-ic="shield"></span>', 'Proxy settings', 'Coming soon', "irOpenSub('proxy')")}
   </div>`;
 };
 SECTIONS.manageStorage = async () => {
@@ -1005,10 +1005,10 @@ SECTIONS.accessibility = () => {
 SECTIONS.help = () => {
   title('Help');
   body().innerHTML = `<div class="settings-list">
-   ${row('❓', 'Help Center', 'Answers to common questions', "irOpenSub('helpCenter')")}
-   ${row('✉️', 'Contact us', 'Winvo.info@gmail.com', "irOpenSub('contact')")}
+   ${row('<span class="ir-ic" data-ic="help"></span>', 'Help Center', 'Answers to common questions', "irOpenSub('helpCenter')")}
+   ${row('<span class="ir-ic" data-ic="mail"></span>', 'Contact us', 'Winvo.info@gmail.com', "irOpenSub('contact')")}
    ${row('📜', 'Terms and Privacy Policy', '', "irOpenSub('terms')")}
-   ${row('ℹ️', 'App info', 'Version ' + APP_VERSION, "irOpenSub('appInfo')")}
+   ${row('<span class="ir-ic" data-ic="info"></span>', 'App info', 'Version ' + APP_VERSION, "irOpenSub('appInfo')")}
   </div>`;
 };
 SECTIONS.helpCenter = () => {
@@ -1074,10 +1074,10 @@ SECTIONS.accountsCenter = () => {
 SECTIONS.business = () => {
   title('Business');
   body().innerHTML = `<div class="settings-list">
-   ${row('🏪', 'Business profile', esc(S.business.name || 'Not set up'), "irOpenSub('businessProfile')")}
+   ${row('<span class="ir-ic" data-ic="business"></span>', 'Business profile', esc(S.business.name || 'Not set up'), "irOpenSub('businessProfile')")}
    ${row('🛍️', 'Catalog', S.catalog.length + ' items', "irOpenSub('catalog')")}
    ${row('🧰', 'Business tools', 'Greeting, away message, labels', "irOpenSub('businessTools')")}
-   ${row('📣', 'Ads', 'Coming soon', "irOpenSub('businessAds')")}
+   ${row('<span class="ir-ic" data-ic="broadcast"></span>', 'Ads', 'Coming soon', "irOpenSub('businessAds')")}
    ${row('💳', 'Payments', 'Coming soon', "irOpenSub('businessPayments')")}
   </div>`;
 };
@@ -1196,7 +1196,7 @@ window.irLinkPreview = text => {
   if (!S.linkPreviews || !text) return '';
   const m = String(text).match(/https?:\/\/([^\s/]+)/i);
   if (!m) return '';
-  return `<span class="link-preview">🔗 ${esc(m[1])}</span>`;
+  return `<span class="link-preview"><span class="ir-ic" data-ic="link"></span> ${esc(m[1])}</span>`;
 };
 // read receipts: server read_at (settings-full.sql) + broadcast fallback
 const readIds = new Set(JSON.parse(localStorage.getItem('ir_read_ids') || '[]'));
@@ -1271,7 +1271,7 @@ const msgObserver = new MutationObserver(() => {
     }
     if (S.mediaVisibility) {
       const a = document.createElement('a');
-      a.textContent = '⬇ Save photo';
+      a.textContent = '<span class="ir-ic" data-ic="download"></span> Save photo';
       a.href = img.src; a.download = 'ir-call-photo.jpg'; a.target = '_blank';
       a.className = 'media-save';
       img.after(a);
@@ -1367,14 +1367,14 @@ if (typeof origOpenChat === 'function') {
 // ---- v17 sections ----
 SECTIONS.subscriptions = () => {
   title('Subscriptions');
-  panel(note('⭐ IR Call is <b>free</b> right now — chat, calls, groups, status and live. ' +
+  panel(note('<span class="ir-ic" data-ic="star"></span> IR Call is <b>free</b> right now — chat, calls, groups, status and live. ' +
     'A premium plan may come later. Nothing to pay, no card needed.'));
 };
 SECTIONS.linkedDevices = () => {
   title('Linked devices');
   const ua = navigator.userAgent;
   const device = /iPhone/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android phone' : 'This browser';
-  panel(`<div class="item"><span class="sicon">📱</span>
+  panel(`<div class="item"><span class="sicon"><span class="ir-ic" data-ic="devices"></span></span>
     <span class="grow"><b>${esc(device)} — this device</b>
     <small style="display:block;color:#6b7280">Active now · ${esc(me.email || '')}</small></span></div>` +
     note('IR Call works in the browser and the Android app with the same account. ' +
@@ -1413,9 +1413,9 @@ window.irDeleteList = id => {
 SECTIONS.appearance = () => {
   title('Appearance');
   body().innerHTML = `<div class="settings-list">
-   ${row('💬', 'Chat theme', S.wallpaper, "irOpenSub('wallpaper')")}
+   ${row('<span class="ir-ic" data-ic="chat"></span>', 'Chat theme', S.wallpaper, "irOpenSub('wallpaper')")}
    ${row('🌙', 'App theme', S.theme === 'dark' ? 'Dark' : 'Light', "irOpenSub('theme')")}
-   ${row('🎨', 'App icon', S.appIcon || 'green', "irOpenSub('appIcon')")}
+   ${row('<span class="ir-ic" data-ic="appearance"></span>', 'App icon', S.appIcon || 'green', "irOpenSub('appIcon')")}
   </div>`;
 };
 SECTIONS.appIcon = () => {
@@ -1455,7 +1455,7 @@ SECTIONS.events = () => {
   title('Events');
   const events = myEvents();
   const chats = (typeof conversations !== 'undefined' ? conversations : []);
-  panel(events.map((e, i) => `<div class="toggle-row"><span class="grow"><b>📅 ${esc(e.title)}</b>
+  panel(events.map((e, i) => `<div class="toggle-row"><span class="grow"><b><span class="ir-ic" data-ic="event"></span> ${esc(e.title)}</b>
       <small>${esc(e.when)} ${esc(e.where || '')}</small></span>
       <button class="small ghost" type="button" onclick="irDeleteEvent(${i})">Delete</button></div>`).join('')
     + `<label>Event title<input id="evTitle" placeholder="Birthday, meeting…"></label>
@@ -1477,7 +1477,7 @@ SECTIONS.events = () => {
     const chatId = document.getElementById('evChat').value;
     if (chatId) {
       await sb.from('messages').insert({ conversation_id: chatId, sender_id: me.id,
-        kind: 'text', body: `📅 Event: ${ev.title}\n🕐 ${ev.when}${ev.where ? '\n📍 ' + ev.where : ''}` });
+        kind: 'text', body: `<span class="ir-ic" data-ic="event"></span> Event: ${ev.title}\n<span class="ir-ic" data-ic="clock"></span> ${ev.when}${ev.where ? '\n<span class="ir-ic" data-ic="location"></span> ' + ev.where : ''}` });
       refresh();
     }
     render('events', false);
