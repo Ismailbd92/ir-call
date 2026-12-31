@@ -20,7 +20,7 @@ let pendingInvite = null, inCall = false, callParticipants = [];
 let callNames = {};            // userId -> display name, for tiles/picker
 let callStartedAt = null, callTimerInt = null;
 let ringCtx = null, ringInt = null, ringTimeout = null;
-let speakerOn = true;
+let speakerOn = false; // audio calls start on earpiece
 
 async function signal(to, type, payload, conversationId) {
   const ch = sb.channel('user-' + to, { config: { private: true } });
@@ -58,7 +58,7 @@ function showCallScreen(name, video, status) {
   setCallAvatar($('callAvatar'), name);
   $('callStatus').textContent = status || '';
   $('camBtn').parentElement.style.display = '';
-  if (video) speakerOn = true; // video calls default to loudspeaker
+  speakerOn = !!video; // video = loudspeaker, voice = earpiece
   updateSpeakerUi();
   area.hidden = false;
   area.style.display = 'flex';
@@ -536,24 +536,59 @@ function updateSpeakerUi() {
   const label = $('speakerLabel');
   if (label) label.textContent = speakerOn ? 'Speaker' : 'Earpiece';
 }
+const speakerGain = () => speakerOn ? 1.0 : 0.35;
+window.irSpeakerGain = speakerGain;
+let speakerCtx = null;
+const speakerChains = new WeakMap();
+function ensureSpeakerChain(el) {
+  // Android Chrome often ignores <video>.volume for WebRTC audio, so route
+  // the remote stream through a WebAudio gain node: earpiece 0.35, speaker 1.
+  if (!el.srcObject || !(window.AudioContext || window.webkitAudioContext)) return null;
+  let chain = speakerChains.get(el);
+  if (chain && chain.stream === el.srcObject) return chain;
+  try {
+    if (!speakerCtx) speakerCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const source = speakerCtx.createMediaStreamSource(el.srcObject);
+    const gain = speakerCtx.createGain();
+    gain.gain.value = speakerGain();
+    source.connect(gain); gain.connect(speakerCtx.destination);
+    chain = { source, gain, stream: el.srcObject };
+    speakerChains.set(el, chain);
+    return chain;
+  } catch (e) { return null; }
+}
+async function pickOutputDevice() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return null;
+  try {
+    const outs = (await navigator.mediaDevices.enumerateDevices()).filter(x => x.kind === 'audiooutput');
+    return speakerOn
+      ? (outs.find(x => /speaker|loud/i.test(x.label)) || outs.find(x => x.deviceId === 'default') || outs[0])
+      : (outs.find(x => /earpiece|receiver|handset/i.test(x.label)) ||
+         outs.find(x => x.deviceId === 'communications') || outs[0]);
+  } catch (e) { return null; }
+}
 async function applySpeakerTo(el) {
   if (!el) return;
-  el.muted = false;
-  el.volume = speakerOn ? 1 : 0.3;
-  if (el.setSinkId && navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
-    try {
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      const outs = devices.filter(d => d.kind === 'audiooutput');
-      const pick = speakerOn
-        ? (outs.find(d => /speaker|loud/i.test(d.label)) ||
-           outs.find(d => d.deviceId === 'default') || outs[0])
-        : (outs.find(d => /earpiece|receiver|handset/i.test(d.label)) ||
-           outs.find(d => d.deviceId === 'communications') || outs[0]);
-      if (pick && pick.deviceId) await el.setSinkId(pick.deviceId);
-    } catch {}
+  const chain = ensureSpeakerChain(el);
+  if (chain) {
+    // Gain node carries the audio; mute the element to avoid double sound.
+    el.muted = true; el.volume = 0;
+    chain.gain.gain.setTargetAtTime(speakerGain(), speakerCtx.currentTime, 0.03);
+    if (speakerCtx.state === 'suspended') speakerCtx.resume().catch(() => {});
+    const pick = await pickOutputDevice();
+    if (pick && pick.deviceId && speakerCtx.setSinkId) {
+      try { await speakerCtx.setSinkId(pick.deviceId); } catch (e) {}
+    }
+  } else {
+    el.muted = false;
+    el.volume = speakerGain();
+    const pick = await pickOutputDevice();
+    if (pick && pick.deviceId && el.setSinkId) {
+      try { await el.setSinkId(pick.deviceId); } catch (e) {}
+    }
+    const p = el.play && el.play();
+    if (p && p.catch) p.catch(() => {});
   }
-  const p = el.play && el.play();
-  if (p && p.catch) p.catch(() => {});
 }
 async function applySpeaker() {
   updateSpeakerUi();
@@ -567,7 +602,7 @@ $('speakerBtn').onclick = async () => {
   primeAudio();
   speakerOn = !speakerOn;
   await applySpeaker();
-  $('callStatus').textContent = speakerOn ? 'Speaker on' : 'Earpiece';
+  $('callStatus').textContent = speakerOn ? 'Speaker on 🔊' : 'Earpiece';
 };
 $('addBtn').onclick = openAddPicker;
 $('addClose').onclick = () => { $('addPicker').hidden = true; };
