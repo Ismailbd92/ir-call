@@ -128,36 +128,65 @@ let ringKind = null, ringAudioEl = null, vibrateInt = null, audioUnlocked = fals
 // Built-in ringtone music: own generated melodies, no copyrighted tunes.
 // notes: [frequency Hz, start sec, duration sec]
 const RINGTONES = {
-  classic: { label: 'Classic Ring', type: 'sine', notes: [
-    [880, 0, .35], [660, .4, .35], [880, .8, .35], [660, 1.2, .35]] },
+  // Musical phrases (melody + soft harmony), NOT tu-tu beeps. Ismail
+  // 2026-12-31: "কল আসলে টু টু টু করে শুদু" — incoming must be music.
   softPiano: { label: 'Soft Piano', type: 'triangle', notes: [
-    [523.25, 0, .55], [659.25, .45, .55], [783.99, .9, .7], [659.25, 1.5, .8]] },
+    [261.63,0,1.6,.35],[329.63,0,1.6,.3],[392,0,1.6,.3],
+    [523.25,.1,.6],[659.25,.55,.6],[783.99,1,.75],[659.25,1.65,.85],
+    [349.23,2.3,1.6,.35],[440,2.3,1.6,.3],[523.25,2.3,1.6,.3],
+    [698.46,2.4,.6],[659.25,2.95,.6],[587.33,3.4,.7],[523.25,4,.95]] },
   happy: { label: 'Happy Tune', type: 'sine', notes: [
-    [523.25, 0, .28], [587.33, .3, .28], [659.25, .6, .28],
-    [783.99, .9, .34], [880, 1.3, .34], [783.99, 1.7, .5]] },
+    [523.25,0,.3],[587.33,.32,.3],[659.25,.64,.3],[783.99,.96,.42],
+    [880,1.44,.34],[783.99,1.82,.34],[659.25,2.2,.42],[587.33,2.68,.34],
+    [523.25,3.06,.34],[659.25,3.44,.55],[783.99,4.04,.8]] },
+  classic: { label: 'Classic Ring', type: 'sine', notes: [
+    [659.25,0,.45],[783.99,.5,.45],[880,1,.6],[783.99,1.7,.45],
+    [659.25,2.2,.45],[587.33,2.7,.45],[523.25,3.2,.9]] },
   calmBells: { label: 'Calm Bells', type: 'sine', notes: [
-    [659.25, 0, .9], [493.88, .7, .9], [523.25, 1.4, .9], [392, 2.1, 1.1]] },
-  digital: { label: 'Digital Beat', type: 'square', notes: [
-    [660, 0, .18], [880, .22, .18], [1100, .44, .18], [880, .66, .18],
-    [660, .95, .18], [880, 1.17, .18], [1320, 1.39, .3]] }
+    [659.25,0,1.1],[493.88,.75,1.1],[523.25,1.5,1.1],[392,2.25,1.3],
+    [440,3.3,1.1],[523.25,4.05,1.4]] },
+  digital: { label: 'Digital Beat', type: 'triangle', notes: [
+    [523.25,0,.22],[659.25,.26,.22],[783.99,.52,.22],[1046.5,.78,.34],
+    [783.99,1.2,.22],[880,1.46,.22],[1046.5,1.72,.5],
+    [659.25,2.35,.22],[783.99,.0+2.61,.22],[523.25,2.87,.6]] },
+  morningBirds: { label: 'Morning Birds', type: 'sine', notes: [
+    [1318.5,0,.16],[1568,.18,.16],[1318.5,.36,.24],[1760,.72,.18],
+    [1568,.92,.18],[1318.5,1.12,.3],[1174.66,1.6,.16],[1318.5,1.78,.16],
+    [1568,1.96,.34],[1318.5,2.5,.55]] },
+  oceanWave: { label: 'Ocean Wave', type: 'sine', notes: [
+    [196,0,2.2,.4],[293.66,0,2.2,.3],[392,.3,1.9,.3],
+    [523.25,.9,1.1,.45],[659.25,1.5,.9,.4],[587.33,2.2,1.2,.45],
+    [440,3,1.4,.4],[392,3.9,1.6,.45]] },
+  guitarStrum: { label: 'Guitar Strum', type: 'triangle', notes: [
+    [164.81,0,.9,.5],[246.94,.07,.9,.45],[329.63,.14,.9,.45],
+    [415.3,.21,.9,.4],[493.88,.28,1,.4],[659.25,.35,1.1,.45],
+    [146.83,1.6,.9,.5],[220,1.67,.9,.45],[293.66,1.74,.9,.45],
+    [369.99,1.81,.9,.4],[440,1.88,1,.4],[587.33,1.95,1.2,.45]] },
+  marimbaPop: { label: 'Marimba Pop', type: 'sine', notes: [
+    [523.25,0,.32],[659.25,.34,.32],[783.99,.68,.32],[659.25,1.02,.32],
+    [880,1.36,.4],[783.99,1.8,.32],[659.25,2.14,.32],[523.25,2.48,.55],
+    [587.33,3.15,.32],[659.25,3.49,.7]] },
+  sweetViolin: { label: 'Sweet Violin', type: 'sawtooth', notes: [
+    [440,0,1.1,.32],[523.25,1.05,1.1,.32],[659.25,2.1,1.3,.34],
+    [587.33,3.35,1.1,.32],[523.25,4.4,1.5,.34]] }
 };
 function ringtoneChoice() {
   const c = window.IRSettings && IRSettings.get('ringtone');
-  return RINGTONES[c] ? c : 'classic';
+  return RINGTONES[c] ? c : 'softPiano';
 }
 function melodyDuration(choice) {
-  const m = RINGTONES[choice] || RINGTONES.classic;
+  const m = RINGTONES[choice] || RINGTONES.softPiano;
   return Math.max(...m.notes.map(n => n[1] + n[2]));
 }
 function playMelody(choice, vol) {
   primeAudio();
   if (!ringCtx) return melodyDuration(choice);
-  const m = RINGTONES[choice] || RINGTONES.classic;
+  const m = RINGTONES[choice] || RINGTONES.softPiano;
   const t0 = ringCtx.currentTime + 0.02;
-  m.notes.forEach(([f, start, dur]) => {
+  m.notes.forEach(([f, start, dur, nv]) => {
     const o = ringCtx.createOscillator(), g = ringCtx.createGain();
     o.frequency.value = f; o.type = m.type;
-    const v = (vol || 0.4) * (m.type === 'square' ? 0.45 : 1);
+    const v = (vol || 0.4) * (nv || 1) * (m.type === 'square' ? 0.45 : m.type === 'sawtooth' ? 0.4 : 1);
     g.gain.setValueAtTime(0.0001, t0 + start);
     g.gain.exponentialRampToValueAtTime(v, t0 + start + 0.03);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + start + dur);
@@ -166,14 +195,14 @@ function playMelody(choice, vol) {
   });
   return melodyDuration(choice);
 }
-window.irPreviewRingtone = choice => { stopRing(); playMelody(choice, 0.35); };
+window.irPreviewRingtone = choice => { stopRing(); playMelody(choice, 0.5); }; // same melody+volume as incoming
 window.irRingtones = RINGTONES;
 function ringWavUri(choice) {
   // WAV of the chosen melody, generated in code (fallback player).
-  const m = RINGTONES[choice] || RINGTONES.classic;
+  const m = RINGTONES[choice] || RINGTONES.softPiano;
   const rate = 8000, secs = melodyDuration(choice) + 0.6;
   const n = Math.floor(rate * secs), buf = new Int16Array(n);
-  m.notes.forEach(([f, start, dur]) => {
+  m.notes.forEach(([f, start, dur, nv]) => {
     const from = Math.floor(start * rate), to = Math.min(n, Math.floor((start + dur) * rate));
     for (let i = from; i < to; i++) {
       const t = (i - from) / rate;
@@ -181,7 +210,7 @@ function ringWavUri(choice) {
       const wave = m.type === 'square'
         ? Math.sign(Math.sin(2 * Math.PI * f * t)) * 0.5
         : Math.sin(2 * Math.PI * f * t);
-      buf[i] += Math.round(wave * 0.8 * env * 32767);
+      buf[i] += Math.round(wave * 0.55 * (nv || 1) * env * 32767);
     }
   });
   const bytes = new Uint8Array(44 + n * 2), dv = new DataView(bytes.buffer);
@@ -276,18 +305,24 @@ function startRing(kind) {
     }
     return;
   }
-  // Incoming: chosen music, loud, repeating + HTMLAudio fallback + vibration.
-  const play = () => playMelody(choice, 0.4);
-  play();
-  ringInt = setInterval(play, (melodyDuration(choice) + 0.7) * 1000);
-  try {
-    ringAudioEl = new Audio(ringWavUri(choice));
-    ringAudioEl.loop = true;
-    ringAudioEl.preload = 'auto';
-    ringAudioEl.volume = 1;
-    const p = ringAudioEl.play();
-    if (p && p.catch) p.catch(() => { if (!audioUnlocked) soundBanner(true); });
-  } catch { if (!audioUnlocked) soundBanner(true); }
+  // Incoming: chosen MUSIC melody, loud, looping. ONE source only —
+  // playing WebAudio + WAV together made a muddy tu-tu beep. WebAudio
+  // when unlocked; WAV loop only as fallback when context is blocked.
+  const ctxReady = ringCtx && ringCtx.state === 'running';
+  if (ctxReady) {
+    const play = () => playMelody(choice, 0.5);
+    play();
+    ringInt = setInterval(play, (melodyDuration(choice) + 0.7) * 1000);
+  } else {
+    try {
+      ringAudioEl = new Audio(ringWavUri(choice));
+      ringAudioEl.loop = true;
+      ringAudioEl.preload = 'auto';
+      ringAudioEl.volume = 1;
+      const p = ringAudioEl.play();
+      if (p && p.catch) p.catch(() => soundBanner(true));
+    } catch { soundBanner(true); }
+  }
   if (navigator.vibrate) {
     const buzz = () => navigator.vibrate([500, 250, 500, 250, 500]);
     buzz();
@@ -310,6 +345,7 @@ function stopRing() {
   // require a new user gesture before any sound can play again.
 }
 window.irPrimeAudio = primeAudio;
+window.irAudioCtx = () => ringCtx;
 window.irStartRing = startRing;
 window.irStopRing = stopRing;
 

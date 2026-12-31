@@ -1102,8 +1102,19 @@ function subscribeRealtime() {
   sb.channel('irvoice-db')
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' },
       payload => {
-        if (currentChat && payload.new.conversation_id === currentChat.id
-            && payload.new.sender_id !== me.id) loadMessages();
+        const m = payload.new;
+        if (currentChat && m.conversation_id === currentChat.id
+            && m.sender_id !== me.id) loadMessages();
+        // Notification sound: not for own messages, not while that
+        // chat is open on screen; group gets its own chime.
+        if (m.sender_id !== me.id && window.irNotifySound) {
+          const openHere = currentChat && m.conversation_id === currentChat.id
+            && !document.hidden;
+          if (!openHere) {
+            const conv = conversations.find(c => c.id === m.conversation_id);
+            irNotifySound(conv && conv.type === 'group' ? 'group' : 'message');
+          }
+        }
         refresh();
       })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'friend_requests' },

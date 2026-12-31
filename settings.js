@@ -17,7 +17,7 @@ const DEFAULTS = {
   voiceTranscripts: true,
   conversationTones: true, messageNotif: true, groupNotif: true,
   callNotif: true, reactionNotif: true, tone: 'ding',
-  ringtone: 'classic', outgoingMusic: false,
+  ringtone: 'softPiano', outgoingMusic: false,
   autoDownload: 'wifi', uploadQuality: 'standard',
   business: { name: '', category: '', description: '', hours: '' },
   catalog: []
@@ -128,20 +128,48 @@ async function sha256(text) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('ir-call:' + text));
   return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
+// Notification chimes: distinct pleasant generated sounds (own).
+// message = two-note ding per chosen tone; group = three-note rise;
+// reaction = soft pop-chime. Shared unlocked AudioContext from calls.js.
+const NOTIF_CHIMES = {
+  ding: [[880,0,.35],[1318.5,.13,.45]],
+  pop: [[523.25,0,.18],[783.99,.1,.3]],
+  chime: [[659.25,0,.4],[880,.15,.4],[987.77,.3,.55]],
+  soft: [[440,0,.45],[554.37,.18,.55]],
+  group: [[659.25,0,.3],[783.99,.14,.3],[1046.5,.28,.5]],
+  reaction: [[783.99,0,.2],[1174.66,.1,.4]],
+  bell: [[1046.5,0,.7],[1568,.05,.5]],
+  marimba: [[523.25,0,.25],[783.99,.16,.35]]
+};
 function playTone(kind) {
   try {
-    const ctx = playTone.ctx || (playTone.ctx = new (window.AudioContext || window.webkitAudioContext)());
-    const notes = { ding: [880, 1320], pop: [520], chime: [660, 880, 990], soft: [440, 554] }[kind || S.tone] || [880];
-    notes.forEach((f, i) => {
+    if (window.irPrimeAudio) irPrimeAudio();
+    const ctx = (window.irAudioCtx && irAudioCtx()) ||
+      (playTone.ctx || (playTone.ctx = new (window.AudioContext || window.webkitAudioContext)()));
+    if (ctx.state === 'suspended') ctx.resume();
+    const notes = NOTIF_CHIMES[kind || S.tone] || NOTIF_CHIMES.ding;
+    notes.forEach(([f, at, dur]) => {
       const o = ctx.createOscillator(), g = ctx.createGain();
       o.frequency.value = f; o.type = 'sine';
-      g.gain.setValueAtTime(0.12, ctx.currentTime + i * 0.14);
-      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.14 + 0.35);
+      const t0 = ctx.currentTime + at;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.28, t0 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
       o.connect(g).connect(ctx.destination);
-      o.start(ctx.currentTime + i * 0.14); o.stop(ctx.currentTime + i * 0.14 + 0.4);
+      o.start(t0); o.stop(t0 + dur + 0.05);
     });
   } catch {}
 }
+// Called by app.js realtime on each new incoming message/reaction.
+window.irNotifySound = kind => {
+  if (kind === 'group') { if (!S.groupNotif) return; }
+  else if (kind === 'reaction') { if (!S.reactionNotif) return; }
+  else if (!S.messageNotif) return;
+  if (S.conversationTones) playTone(kind === 'message' ? S.tone : kind);
+  if (navigator.vibrate) navigator.vibrate(kind === 'reaction' ? 60 : [90, 60, 90]);
+  notify('IR Call', kind === 'group' ? 'New group message'
+    : kind === 'reaction' ? 'New reaction' : 'New message');
+};
 window.irPlayTone = playTone;
 window.irRingtoneChoice = choice => {
   S.ringtone = choice; persist();
@@ -826,14 +854,14 @@ SECTIONS.notifications = () => {
   title('Notifications');
   panel(
     toggle('conversationTones', 'Conversation tones', 'Play a tone for new messages') +
-    choice('tone', 'Message tone', [['ding', 'Ding'], ['pop', 'Pop'], ['chime', 'Chime'], ['soft', 'Soft']]) +
+    choice('tone', 'Message tone', [['ding', 'Ding'], ['pop', 'Pop'], ['chime', 'Chime'], ['soft', 'Soft'], ['bell', 'Bell'], ['marimba', 'Marimba']]) +
     '<button id="sToneTest" class="ghost wide" type="button">Play tone</button>' +
     toggle('messageNotif', 'Message notifications', 'Alerts for new messages') +
     toggle('groupNotif', 'Group notifications', 'Alerts for group messages') +
     toggle('callNotif', 'Call notifications', 'Ringtone for incoming calls') +
     '<h3>Call ringtone</h3>' +
-    [['classic', 'Classic Ring'], ['softPiano', 'Soft Piano'], ['happy', 'Happy Tune'],
-     ['calmBells', 'Calm Bells'], ['digital', 'Digital Beat']].map(([v, l]) => `
+    [['softPiano', 'Soft Piano'], ['happy', 'Happy Tune'], ['classic', 'Classic Ring'],
+     ['calmBells', 'Calm Bells'], ['digital', 'Digital Beat'], ['morningBirds', 'Morning Birds'], ['oceanWave', 'Ocean Wave'], ['guitarStrum', 'Guitar Strum'], ['marimbaPop', 'Marimba Pop'], ['sweetViolin', 'Sweet Violin']].map(([v, l]) => `
      <div class="toggle-row"><span class="grow"><b>${l}</b>
       <small>${S.ringtone === v ? 'Selected' : 'Tap to select and hear it'}</small></span>
       <button class="small ${S.ringtone === v ? 'primary' : 'ghost'}" type="button"
@@ -842,7 +870,7 @@ SECTIONS.notifications = () => {
       'Play your ringtone music while the other person rings, instead of the ring tone') +
     toggle('reactionNotif', 'Reaction notifications', 'Alerts when someone reacts') +
     '<button id="sNotifyPerm" class="primary wide" type="button">Allow phone notifications</button>' +
-    note('In-app tones and ringtone work now. Push to a fully closed app needs a notification server — coming soon.'));
+    note('Message, group and reaction sounds + musical ringtone work now. Push to a fully closed app needs a notification server — coming soon.'));
   document.getElementById('sToneTest').onclick = () => playTone(S.tone);
   document.getElementById('sNotifyPerm').onclick = async () => {
     if (!('Notification' in window)) return setMsg('This browser does not support notifications.');
@@ -1262,20 +1290,7 @@ if (messagesEl) msgObserver.observe(messagesEl, { childList: true, subtree: true
   b.onclick = () => { openSettings(); render('liveLocation', true); };
   rowEl.appendChild(b);
 })();
-// message/group notification tones on new unread
-let lastUnread = 0;
-setInterval(() => {
-  if (typeof conversations === 'undefined' || !conversations.length) return;
-  const total = conversations.reduce((n, c) => n + (c.unread || 0), 0);
-  if (total > lastUnread && lastUnread >= 0 && document.hidden !== undefined) {
-    const groupNew = conversations.some(c => c.type === 'group' && c.unread > 0);
-    if ((S.messageNotif && !groupNew) || (S.groupNotif && groupNew)) {
-      if (S.conversationTones) playTone(S.tone);
-      notify('IR Call', 'New message');
-    }
-  }
-  lastUnread = total;
-}, 4000);
+// Notification sounds fire from app.js realtime via irNotifySound.
 // ------------------------------------------------------------ PIN lock
 function lockOverlay(onUnlock) {
   if (document.getElementById('pinLock')) return;
