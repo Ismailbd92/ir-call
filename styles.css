@@ -1077,3 +1077,14 @@ body.dark #notifPopup{background:#202c33;color:#e9edef}
 #addPicker{z-index:12}
 #callArea{z-index:85}
 #incoming{z-index:86}
+
+/* v48 Select contact rows: these rows are <button class="item nc-row">.
+   Without a reset Android WebView draws its default button border/box and
+   shrink-to-fit width, leaving stray vertical lines at varying widths.
+   Full-width flat rows, no border/outline (same pattern as .settings-row). */
+button.item,.nc-row{width:100%;margin:0;border:0;outline:0;border-radius:0;
+ text-align:left;font:inherit;color:inherit;background:#fff;
+ appearance:none;-webkit-appearance:none;-webkit-tap-highlight-color:transparent}
+button.item:focus,button.item:focus-visible,.nc-row:focus,.nc-row:focus-visible{outline:0}
+.newchat-rows{width:100%}
+body.dark button.item,body.dark .nc-row{background:#111b21}
