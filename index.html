@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>IR Call — Chat</title>
 <style>[hidden]{display:none!important}</style>
-<link rel="stylesheet" href="styles.css?v=23">
+<link rel="stylesheet" href="styles.css?v=24">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b7a6e">
 <meta name="mobile-web-app-capable" content="yes">
@@ -83,7 +83,7 @@
    <button id="headerCamera" class="iconbtn dark" aria-label="Camera" type="button">
     <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>
    </button>
-   <button id="headerAvatar" hidden class="avatar header-avatar" aria-label="Settings" type="button">?</button>
+   <button id="headerAvatar" hidden style="display:none" class="avatar header-avatar" aria-label="Settings" type="button">?</button>
    <button id="menuBtn" class="iconbtn dark" aria-label="Menu" type="button">
     <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
    </button>
@@ -111,11 +111,11 @@
    <div id="chats" class="list"></div>
   </div>
 
-  <!-- Updates tab: Status + Groups (Channels live in the menu). -->
+  <!-- Updates tab: Status + Channels. -->
   <div id="viewUpdates" class="view" hidden>
    <h2 class="section wa-head">Status <span class="lock-ic" title="Status privacy"><span class="ir-ic" data-ic="lock"></span></span></h2>
    <div id="storiesRow">
-    <div id="stories" class="stories"></div>
+    <div id="stories" class="stories"><div class="item clickable add-status" onclick="openAddStatusSheet()"><span class="add-status-av"><svg viewBox="0 0 24 24" width="30" height="30" fill="#7d93ad" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20c1-4 14-4 15 0z"/></svg><span class="story-plus">+</span></span><span class="grow"><span class="name">Add status</span><span class="preview" style="display:block">Last photo you took?</span></span></div></div>
    </div>
    <h2 class="section wa-head">Channels</h2>
    <p class="channels-note">Stay updated on topics that matter to you. The channels you follow will appear here.</p>
@@ -124,11 +124,9 @@
     <input id="channelName" placeholder="New channel name">
     <button id="createChannel" class="primary small" type="button">Create</button>
    </div>
-   <div id="updatesGroups" hidden></div>
-   <button id="updatesNewGroup" hidden type="button"></button>
    <div class="updates-fabs">
     <button id="statusPencil" class="fab-small" type="button" aria-label="Text status" onclick="openAddStatusSheet()"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M3 17.2V21h3.8L17.9 9.9l-3.8-3.8L3 17.2zM20.7 7a2.4 2.4 0 0 0-3.4-3.4L15 5.9l3.8 3.8 1.9-2.7z"/></svg></button>
-    <button id="statusCamera" class="fab-green" type="button" aria-label="Camera status" onclick="openAddStatusSheet()"><svg viewBox="0 0 24 24" width="26" height="26" fill="#fff"><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zm8 2a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/><path d="M18.5 3v3M17 4.5h3" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+    <button id="statusCamera" class="fab-green" type="button" aria-label="Add status" onclick="openAddStatusSheet()"><svg viewBox="0 0 24 24" width="30" height="30" fill="#fff" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg></button>
    </div>
   </div>
 
@@ -513,15 +511,15 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="icons.js?v=23"></script>
-<script src="config.js?v=23"></script>
-<script src="app.js?v=23"></script>
-<script src="calls.js?v=23"></script>
-<script src="settings.js?v=23"></script>
-<script src="features.js?v=23"></script>
-<script src="tools.js?v=23"></script>
+<script src="icons.js?v=24"></script>
+<script src="config.js?v=24"></script>
+<script src="app.js?v=24"></script>
+<script src="calls.js?v=24"></script>
+<script src="settings.js?v=24"></script>
+<script src="features.js?v=24"></script>
+<script src="tools.js?v=24"></script>
 <script>
-if('serviceWorker' in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!swReloaded){swReloaded=true;location.reload();}});window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{});});}
+if('serviceWorker' in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!swReloaded){swReloaded=true;location.reload();}});window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js?v=24').then(r=>{r.update();if(r.waiting)r.waiting.postMessage({type:'SKIP_WAITING'});r.addEventListener('updatefound',()=>{const w=r.installing;if(w)w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)w.postMessage({type:'SKIP_WAITING'});});});}).catch(()=>{});});}
 </script>
 </body>
 </html>

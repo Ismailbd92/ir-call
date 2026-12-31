@@ -503,10 +503,9 @@ body{background:#fff;color:#111b21;font-family:system-ui,-apple-system,Roboto,"S
 .add-status .story-plus{right:-1px;bottom:-1px;width:21px;height:21px;background:#25d366;border:2px solid #fff;font-size:15px}
 .status-ring{padding:2.5px;border-radius:50%;background:#25d366;display:flex;flex:none}
 .status-ring .avatar{border:2px solid #fff;width:48px;height:48px}
-.updates-fabs{right:16px;bottom:calc(84px + env(safe-area-inset-bottom));gap:14px}
+.updates-fabs{right:16px;bottom:calc(96px + env(safe-area-inset-bottom));gap:14px;z-index:20}
 .fab-small{width:44px;height:44px;border-radius:14px;background:#f0f2f5;color:#54656f;box-shadow:0 3px 9px rgba(0,0,0,.22);display:flex;align-items:center;justify-content:center}
 .fab-green{width:56px;height:56px;border-radius:16px;background:#25d366;display:flex;align-items:center;justify-content:center}
-#updatesNewGroup{background:#fff;color:#008069;border:1px solid #d1d7db}
 /* Communities */
 .community-empty{padding:70px 34px 30px}
 .community-art{background:none;width:auto;height:auto;border-radius:0;margin-bottom:22px;font-size:0}
@@ -646,3 +645,8 @@ body.dark #notesView{background:#111b21}
 #storyViewerBody audio{width:min(88%,420px)}
 .story-voice-wrap{display:flex;flex-direction:column;align-items:center;gap:16px;color:#fff}
 .story-voice-wrap .as-circle{width:96px;height:96px;background:rgba(255,255,255,.18);color:#fff}
+
+/* v24 updates fix */
+.add-status .name,.add-status .preview{white-space:normal;overflow:visible;text-overflow:clip}
+#viewUpdates{padding-bottom:190px}
+.updates-fabs svg{display:block}

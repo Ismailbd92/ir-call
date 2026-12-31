@@ -1,5 +1,5 @@
-const CACHE='ir-call-v23';
-const SHELL=['./','index.html','styles.css?v=23','icons.js?v=23','config.js?v=23','app.js?v=23','calls.js?v=23','settings.js?v=23','features.js?v=23','tools.js?v=23','manifest.webmanifest','icon-192.png','icon-512.png'];
+const CACHE='ir-call-v24';
+const SHELL=['./','index.html?v=24','styles.css?v=24','icons.js?v=24','config.js?v=24','app.js?v=24','calls.js?v=24','settings.js?v=24','features.js?v=24','tools.js?v=24','manifest.webmanifest','icon-192.png','icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',e=>{
@@ -34,3 +34,5 @@ self.addEventListener('notificationclick', e => {
     return clients.openWindow(url);
   }));
 });
+
+self.addEventListener('message',e=>{if(e.data&&e.data.type==='SKIP_WAITING')self.skipWaiting();});

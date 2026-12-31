@@ -122,6 +122,7 @@ function showTab(name, opts) {
   const t = $('appTitle');
   if (t) { t.textContent = name === 'Chats' ? 'IR Call' : name === 'Contacts' ? 'Select contact' : name; t.classList.toggle('wa-title', name !== 'Chats'); }
   setShown($('headerCamera'), name === 'Chats', 'flex');
+  setShown($('headerAvatar'), false);
   setShown($('headerSearch'), name !== 'Chats', 'flex');
   setShown($('appBack'), name === 'Contacts', 'flex');
   const sub = $('appSub');
@@ -636,23 +637,6 @@ window.togglePin = (ev, id) => {
   renderChats();
 };
 
-function renderUpdatesGroups() {
-  const el = $('updatesGroups');
-  if (!el || !me) return;
-  const groups = conversations.filter(c => c.type === 'group')
-    .sort((x, y) => new Date(y.lastMessage?.created_at || 0) - new Date(x.lastMessage?.created_at || 0));
-  el.innerHTML = groups.map(c => `
-    <div class="item clickable" onclick="openChat('${c.id}')">
-     ${avatarHtml(chatName(c), undefined, groupPhoto(c))}
-     <span class="grow"><span class="name">${esc(chatName(c))}</span>
-     <span class="preview" style="display:block">${(c.memberProfiles || []).length} members${c.lastMessage ? ' · ' + esc(previewOf(c.lastMessage)) : ''}</span></span>
-     <span class="unread-wrap">
-      <span class="time ${c.unread ? 'unread-time' : ''}">${fmtTime(c.lastMessage?.created_at)}</span>
-      ${c.unread ? `<span class="badge">${c.unread}</span>` : ''}
-     </span>
-    </div>`).join('')
-    || '<p class="empty">No groups yet. Tap New group below to make one.</p>';
-}
 function renderChats() {
   const q = ($('chatSearch').value || '').trim().toLowerCase();
   const pins = pinnedIds();
@@ -678,7 +662,6 @@ function renderChats() {
      </span>
     </div>`;
   }).join('') || `<p class="empty">${q ? 'No chats found.' : 'No chats yet. Tap the green button to start chatting.'}</p>`;
-  renderUpdatesGroups();
   if (window.irRenderCommunities) irRenderCommunities();
 }
 
@@ -965,9 +948,8 @@ $('voiceMsgBtn').onclick = async () => {
   }
 };
 
-// ------------------------------------------------- status (stories) + groups
-// Updates tab = Status on top, Groups below (Ismail: no Channels there;
-// Channels live in the three-dot menu only).
+// ------------------------------------------------- status (stories) + channels
+// Updates tab = Status on top, Channels below (Ismail 2026-12-31).
 let storiesData = [], storyIndex = 0, storyTimer = null, storyFile = null;
 async function loadStoriesChannels() {
   if (!me) return;
@@ -1001,8 +983,7 @@ async function loadStoriesChannels() {
        <span class="preview" style="display:block">${fmtTime(st.created_at)}</span></span>
       </div>`;
     }).join('');
-    renderUpdatesGroups();
-
+  
     const [{ data: chs }, { data: mems }] = await Promise.all([
       sb.from('channels').select('id,name,description,owner_id')
         .order('created_at', { ascending: false }).limit(50),
@@ -1066,9 +1047,6 @@ function closeStoryComposer() {
 }
 $('storyComposerBack').onclick = closeStoryComposer;
 $('channelsBack').onclick = () => { $('channelsView').hidden = true; };
-$('updatesNewGroup').onclick = () => {
-  showTab('Communities');
-};
 document.querySelectorAll('.story-bg-dot').forEach(d =>
   d.onclick = () => { storyBg = d.dataset.bg; paintStoryComposer(); });
 document.querySelectorAll('.story-font-btn').forEach(d =>
