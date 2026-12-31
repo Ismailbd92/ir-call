@@ -424,6 +424,14 @@ function enhanceMessages(msgs) {
     // @mention highlight
     if (me() && body.includes('@' + (me().username || '\0'))) el.classList.add('mentioned');
     if (star.includes(m.id)) el.classList.add('starred');
+    // hover react button (Web behaviour; long-press still works on phone)
+    if (!el.querySelector('.msg-react-btn')) {
+      const rb = document.createElement('button');
+      rb.type = 'button'; rb.className = 'msg-react-btn'; rb.textContent = '☺';
+      rb.setAttribute('aria-label', 'React');
+      rb.onclick = e => { e.stopPropagation(); if (window.irOpenMsgMenu) irOpenMsgMenu(el); };
+      el.appendChild(rb);
+    }
     // tools menu button
     if (!el.querySelector('.msg-tools-btn')) {
       const b = document.createElement('button');

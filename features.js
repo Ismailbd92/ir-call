@@ -278,6 +278,7 @@ function openMsgMenu(msgEl) {
   };
 }
 function closeMsgMenu() { const m = $('msgMenu'); if (m) m.remove(); }
+window.irOpenMsgMenu = openMsgMenu;
 function openForward(body) {
   const menu = document.createElement('div');
   menu.id = 'msgMenu';
@@ -1064,7 +1065,11 @@ window.irSetActiveList = id => {
 function renderListChips() {
   const el = $('listChips'); if (!el) return;
   const lists = window.irChatLists();
-  el.innerHTML = [`<button type="button" class="chip ${activeList === 'all' ? 'sel' : ''}" onclick="irSetActiveList('all')">All</button>`,
+  const preset = [['all', 'All'], ['unread', 'Unread'],
+    ['favorites', 'Favorites'], ['groups', 'Groups']];
+  el.innerHTML = [
+    ...preset.map(([id, label]) =>
+      `<button type="button" class="chip ${activeList === id ? 'sel' : ''}" onclick="irSetActiveList('${id}')">${label}</button>`),
     ...lists.map(l => `<button type="button" class="chip ${activeList === l.id ? 'sel' : ''}" onclick="irSetActiveList('${l.id}')">${esc(l.name)}</button>`)
   ].join('');
 }
@@ -1072,7 +1077,15 @@ window.irRenderListChips = renderListChips;
 const prevVisible = window.irVisibleChats;
 window.irVisibleChats = list => {
   let out = prevVisible ? prevVisible(list) : list;
-  if (activeList !== 'all') {
+  if (activeList === 'unread') {
+    const marked = window.irMarkedUnread ? irMarkedUnread() : [];
+    out = out.filter(c => c.unread > 0 || marked.includes(c.id));
+  } else if (activeList === 'favorites') {
+    const favs = window.irFavorites ? irFavorites() : [];
+    out = out.filter(c => favs.includes(c.id));
+  } else if (activeList === 'groups') {
+    out = out.filter(c => c.type === 'group');
+  } else if (activeList !== 'all') {
     const l = window.irChatLists().find(x => x.id === activeList);
     if (l) out = out.filter(c => (l.chatIds || []).includes(c.id));
   }

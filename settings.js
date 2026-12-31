@@ -16,8 +16,8 @@ const DEFAULTS = {
   enterIsSend: true, mediaVisibility: true, keepArchived: true,
   voiceTranscripts: true,
   conversationTones: true, messageNotif: true, groupNotif: true,
-  callNotif: true, reactionNotif: true, tone: 'ding',
-  ringtone: 'softPiano', outgoingMusic: false,
+  callNotif: true, reactionNotif: true, tone: 'marimba',
+  ringtone: 'brightMarimba', outgoingMusic: false,
   autoDownload: 'wifi', uploadQuality: 'standard',
   appLanguage: 'en', appIcon: 'green', parental: { enabled: false, pinHash: '', blockRandom: true, blockLive: false },
   business: { name: '', category: '', description: '', hours: '' },
@@ -34,6 +34,13 @@ if (localStorage.getItem('ir_pref_wallpaper')) S.wallpaper = localStorage.getIte
 if (localStorage.getItem('ir_pref_ringtone') === 'off') S.callNotif = false;
 if (localStorage.getItem('ir_pref_notify') === 'off') S.messageNotif = false;
 if (localStorage.getItem('ir_pref_lastseen') === 'off') S.lastSeen = 'nobody';
+// v40: loud bright-marimba defaults for everyone once (re-choosable in
+// Settings > Notifications; every tone/ringtone is louder now).
+if (!localStorage.getItem('ir_loud_sound_v40')) {
+  localStorage.setItem('ir_loud_sound_v40', '1');
+  S.ringtone = 'brightMarimba'; S.tone = 'marimba';
+  try { localStorage.setItem('ir_settings_v1', JSON.stringify(S)); } catch {}
+}
 
 let syncTimer = null, remoteLoaded = false;
 function persist() {
@@ -140,25 +147,43 @@ const NOTIF_CHIMES = {
   group: [[659.25,0,.3],[783.99,.14,.3],[1046.5,.28,.5]],
   reaction: [[783.99,0,.2],[1174.66,.1,.4]],
   bell: [[1046.5,0,.7],[1568,.05,.5]],
-  marimba: [[523.25,0,.25],[783.99,.16,.35]]
+  marimba: [[1046.5,0,.32],[1318.51,.15,.32],[1567.98,.3,.55]]
 };
-function playTone(kind) {
+let notifMaster = null;
+function playTone(kind, repeat) {
   try {
     if (window.irPrimeAudio) irPrimeAudio();
     const ctx = (window.irAudioCtx && irAudioCtx()) ||
       (playTone.ctx || (playTone.ctx = new (window.AudioContext || window.webkitAudioContext)()));
     if (ctx.state === 'suspended') ctx.resume();
-    const notes = NOTIF_CHIMES[kind || S.tone] || NOTIF_CHIMES.ding;
-    notes.forEach(([f, at, dur]) => {
-      const o = ctx.createOscillator(), g = ctx.createGain();
-      o.frequency.value = f; o.type = 'sine';
-      const t0 = ctx.currentTime + at;
-      g.gain.setValueAtTime(0.0001, t0);
-      g.gain.exponentialRampToValueAtTime(0.28, t0 + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-      o.connect(g).connect(ctx.destination);
-      o.start(t0); o.stop(t0 + dur + 0.05);
-    });
+    // Limiter + near-full master gain: as loud as possible, no clipping.
+    if (!notifMaster || notifMaster.ctx !== ctx) {
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -8; comp.knee.value = 6; comp.ratio.value = 16;
+      comp.attack.value = 0.003; comp.release.value = 0.18;
+      const master = ctx.createGain(); master.gain.value = 0.98;
+      comp.connect(master).connect(ctx.destination);
+      notifMaster = { ctx, input: comp };
+    }
+    const notes = NOTIF_CHIMES[kind || S.tone] || NOTIF_CHIMES.marimba;
+    const base = ctx.currentTime + 0.01;
+    const span = Math.max(...notes.map(n => n[1] + n[2]));
+    const rounds = repeat === undefined ? 2 : repeat;
+    for (let r = 0; r < rounds; r++) {
+      notes.forEach(([f, at, dur]) => {
+        // Bright marimba voice: fundamental + bar harmonics, sharp attack.
+        [[1, 0.92, 1], [2, 0.16, 0.45], [3.92, 0.34, 0.3]].forEach(([mult, gv, dv]) => {
+          const o = ctx.createOscillator(), g = ctx.createGain();
+          o.frequency.value = f * mult; o.type = 'sine';
+          const t0 = base + r * (span + 0.22) + at;
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.exponentialRampToValueAtTime(gv, t0 + 0.006);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + Math.max(0.08, dur * dv));
+          o.connect(g).connect(notifMaster.input);
+          o.start(t0); o.stop(t0 + dur + 0.05);
+        });
+      });
+    }
   } catch {}
 }
 // Called by app.js realtime on each new incoming message/reaction.
@@ -167,8 +192,8 @@ window.irNotifySound = (kind, convId) => {
   if (kind === 'group') { if (!S.groupNotif) return; }
   else if (kind === 'reaction') { if (!S.reactionNotif) return; }
   else if (!S.messageNotif) return;
-  if (S.conversationTones) playTone(kind === 'message' ? S.tone : kind);
-  if (navigator.vibrate) navigator.vibrate(kind === 'reaction' ? 60 : [90, 60, 90]);
+  if (S.conversationTones) playTone(kind === 'message' ? S.tone : kind, kind === 'reaction' ? 1 : 2);
+  if (navigator.vibrate) navigator.vibrate(kind === 'reaction' ? 80 : [200, 90, 200]);
   notify('IR Call', kind === 'group' ? 'New group message'
     : kind === 'reaction' ? 'New reaction' : 'New message');
 };
@@ -879,8 +904,7 @@ SECTIONS.notifications = () => {
     toggle('groupNotif', 'Group notifications', 'Alerts for group messages') +
     toggle('callNotif', 'Call notifications', 'Ringtone for incoming calls') +
     '<h3>Call ringtone</h3>' +
-    [['softPiano', 'Soft Piano'], ['happy', 'Happy Tune'], ['classic', 'Classic Ring'],
-     ['calmBells', 'Calm Bells'], ['digital', 'Digital Beat'], ['morningBirds', 'Morning Birds'], ['oceanWave', 'Ocean Wave'], ['guitarStrum', 'Guitar Strum'], ['marimbaPop', 'Marimba Pop'], ['sweetViolin', 'Sweet Violin']].map(([v, l]) => `
+    [['brightMarimba', 'Bright Marimba (loud)'], ['softPiano', 'Soft Piano'], ['happy', 'Happy Tune'], ['classic', 'Classic Ring'], ['calmBells', 'Calm Bells'], ['digital', 'Digital Beat'], ['morningBirds', 'Morning Birds'], ['oceanWave', 'Ocean Wave'], ['guitarStrum', 'Guitar Strum'], ['marimbaPop', 'Marimba Pop'], ['sweetViolin', 'Sweet Violin']].map(([v, l]) => `
      <div class="toggle-row"><span class="grow"><b>${l}</b>
       <small>${S.ringtone === v ? 'Selected' : 'Tap to select and hear it'}</small></span>
       <button class="small ${S.ringtone === v ? 'primary' : 'ghost'}" type="button"

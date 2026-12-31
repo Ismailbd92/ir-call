@@ -131,6 +131,15 @@ let ringKind = null, ringAudioEl = null, vibrateInt = null, audioUnlocked = fals
 // Built-in ringtone music: own generated melodies, no copyrighted tunes.
 // notes: [frequency Hz, start sec, duration sec]
 const RINGTONES = {
+  // Default: own bright marimba melody (iPhone-like brightness, original
+  // tune), high notes that cut through, loops until answered.
+  brightMarimba: { label: 'Bright Marimba', type: 'marimba', notes: [
+    [523.25,0,.5,.55],[1046.5,0,.42],[1318.51,.19,.42],[1567.98,.38,.5],
+    [1318.51,.62,.42],[1760,.81,.55],[1567.98,1.08,.5],[1318.51,1.32,.42],
+    [392,1.56,.5,.55],[1174.66,1.56,.42],[1567.98,1.75,.42],[2093,1.94,.6],
+    [1567.98,2.24,.5],[1318.51,2.48,.42],[1174.66,2.67,.42],[1046.5,2.86,.7],
+    [523.25,3.3,.5,.55],[1046.5,3.3,.42],[1567.98,3.49,.42],[2093,3.68,.65],
+    [1760,4.02,.5],[1567.98,4.26,.75]] },
   // Musical phrases (melody + soft harmony), NOT tu-tu beeps. Ismail
   // 2026-12-31: "কল আসলে টু টু টু করে শুদু" — incoming must be music.
   softPiano: { label: 'Soft Piano', type: 'triangle', notes: [
@@ -175,47 +184,80 @@ const RINGTONES = {
 };
 function ringtoneChoice() {
   const c = window.IRSettings && IRSettings.get('ringtone');
-  return RINGTONES[c] ? c : 'softPiano';
+  return RINGTONES[c] ? c : 'brightMarimba';
 }
 function melodyDuration(choice) {
-  const m = RINGTONES[choice] || RINGTONES.softPiano;
+  const m = RINGTONES[choice] || RINGTONES.brightMarimba;
   return Math.max(...m.notes.map(n => n[1] + n[2]));
+}
+let ringMaster = null;
+function ringInput() {
+  // Limiter + near-full master: maximum loudness without clipping, even
+  // when marimba notes overlap.
+  if (!ringMaster || ringMaster.ctx !== ringCtx) {
+    const comp = ringCtx.createDynamicsCompressor();
+    comp.threshold.value = -8; comp.knee.value = 6; comp.ratio.value = 16;
+    comp.attack.value = 0.003; comp.release.value = 0.18;
+    const master = ringCtx.createGain(); master.gain.value = 0.98;
+    comp.connect(master).connect(ringCtx.destination);
+    ringMaster = { ctx: ringCtx, input: comp };
+  }
+  return ringMaster.input;
 }
 function playMelody(choice, vol) {
   primeAudio();
   if (!ringCtx) return melodyDuration(choice);
-  const m = RINGTONES[choice] || RINGTONES.softPiano;
+  const m = RINGTONES[choice] || RINGTONES.brightMarimba;
   const t0 = ringCtx.currentTime + 0.02;
+  const out = ringInput();
   m.notes.forEach(([f, start, dur, nv]) => {
-    const o = ringCtx.createOscillator(), g = ringCtx.createGain();
-    o.frequency.value = f; o.type = m.type;
-    const v = (vol || 0.4) * (nv || 1) * (m.type === 'square' ? 0.45 : m.type === 'sawtooth' ? 0.4 : 1);
-    g.gain.setValueAtTime(0.0001, t0 + start);
-    g.gain.exponentialRampToValueAtTime(v, t0 + start + 0.03);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + start + dur);
-    o.connect(g).connect(ringCtx.destination);
-    o.start(t0 + start); o.stop(t0 + start + dur + 0.05);
+    const v = (vol || 0.9) * (nv || 1) * (m.type === 'square' ? 0.45 : m.type === 'sawtooth' ? 0.4 : 1);
+    // Marimba = fundamental + bar harmonics, sharp attack, fast decay.
+    const partials = m.type === 'marimba'
+      ? [[1, 1, 1], [2, 0.16, 0.45], [3.92, 0.34, 0.3]]
+      : [[1, 1, 1]];
+    partials.forEach(([mult, gv, dv]) => {
+      const o = ringCtx.createOscillator(), g = ringCtx.createGain();
+      o.frequency.value = f * mult;
+      o.type = m.type === 'marimba' ? 'sine' : m.type;
+      g.gain.setValueAtTime(0.0001, t0 + start);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, v * gv), t0 + start + (m.type === 'marimba' ? 0.006 : 0.03));
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + start + Math.max(0.08, dur * dv));
+      o.connect(g).connect(out);
+      o.start(t0 + start); o.stop(t0 + start + dur + 0.05);
+    });
   });
   return melodyDuration(choice);
 }
-window.irPreviewRingtone = choice => { stopRing(); playMelody(choice, 0.5); }; // same melody+volume as incoming
+window.irPreviewRingtone = choice => { stopRing(); playMelody(choice, 0.95); };
 window.irRingtones = RINGTONES;
 function ringWavUri(choice) {
   // WAV of the chosen melody, generated in code (fallback player).
-  const m = RINGTONES[choice] || RINGTONES.softPiano;
+  const m = RINGTONES[choice] || RINGTONES.brightMarimba;
   const rate = 8000, secs = melodyDuration(choice) + 0.6;
-  const n = Math.floor(rate * secs), buf = new Int16Array(n);
+  const n = Math.floor(rate * secs), mix = new Float32Array(n);
   m.notes.forEach(([f, start, dur, nv]) => {
     const from = Math.floor(start * rate), to = Math.min(n, Math.floor((start + dur) * rate));
     for (let i = from; i < to; i++) {
       const t = (i - from) / rate;
-      const env = Math.min(1, t * 20) * Math.exp(-2.2 * t / dur);
-      const wave = m.type === 'square'
-        ? Math.sign(Math.sin(2 * Math.PI * f * t)) * 0.5
-        : Math.sin(2 * Math.PI * f * t);
-      buf[i] += Math.round(wave * 0.55 * (nv || 1) * env * 32767);
+      const env = Math.min(1, t * 160) * Math.exp(-3.2 * t / dur);
+      let wave;
+      if (m.type === 'marimba') {
+        wave = Math.sin(2 * Math.PI * f * t)
+          + 0.16 * Math.sin(2 * Math.PI * f * 2 * t) * Math.exp(-4 * t)
+          + 0.34 * Math.sin(2 * Math.PI * f * 3.92 * t) * Math.exp(-7 * t);
+      } else if (m.type === 'square') {
+        wave = Math.sign(Math.sin(2 * Math.PI * f * t)) * 0.5;
+      } else wave = Math.sin(2 * Math.PI * f * t);
+      mix[i] += wave * (nv || 1) * env;
     }
   });
+  // Peak-normalize: loudest possible WAV without clipping.
+  let peak = 0;
+  mix.forEach(v => { peak = Math.max(peak, Math.abs(v)); });
+  const scale = peak > 0 ? 0.97 / peak : 1;
+  const buf = new Int16Array(n);
+  mix.forEach((v, i) => { buf[i] = Math.round(v * scale * 32767); });
   const bytes = new Uint8Array(44 + n * 2), dv = new DataView(bytes.buffer);
   const wstr = (o, t) => { for (let i = 0; i < t.length; i++) bytes[o + i] = t.charCodeAt(i); };
   wstr(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); wstr(8, 'WAVEfmt ');
@@ -252,7 +294,7 @@ function primeAudio(testBeep) {
       if (ringCtx.state === 'running') {
         audioUnlocked = true;
         soundBanner(false);
-        if (testBeep) tone([880], 0.25, 0.25);
+        if (testBeep) tone([880], 0.25, 0.6);
       }
     };
     if (ringCtx.state === 'suspended') {
@@ -283,7 +325,7 @@ function tone(freqs, dur, vol) {
     g.gain.exponentialRampToValueAtTime(vol, t0 + 0.03);
     g.gain.setValueAtTime(vol, t0 + Math.max(0.03, dur - 0.05));
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    o.connect(g).connect(ringCtx.destination);
+    o.connect(g).connect(ringInput());
     o.start(t0);
     o.stop(t0 + dur + 0.05);
   });
@@ -298,11 +340,11 @@ function startRing(kind) {
   const choice = ringtoneChoice();
   if (ringKind === 'outgoing') {
     if (window.IRSettings && IRSettings.get('outgoingMusic')) {
-      const play = () => playMelody(choice, 0.22);
+      const play = () => playMelody(choice, 0.55);
       play();
       ringInt = setInterval(play, (melodyDuration(choice) + 0.8) * 1000);
     } else {
-      const ring = () => tone([440, 480], 2, 0.12);
+      const ring = () => tone([440, 480], 2, 0.32);
       ring();
       ringInt = setInterval(ring, 6000);
     }
@@ -313,9 +355,9 @@ function startRing(kind) {
   // when unlocked; WAV loop only as fallback when context is blocked.
   const ctxReady = ringCtx && ringCtx.state === 'running';
   if (ctxReady) {
-    const play = () => playMelody(choice, 0.5);
+    const play = () => playMelody(choice, 0.95);
     play();
-    ringInt = setInterval(play, (melodyDuration(choice) + 0.7) * 1000);
+    ringInt = setInterval(play, (melodyDuration(choice) + 0.45) * 1000);
   } else {
     try {
       ringAudioEl = new Audio(ringWavUri(choice));

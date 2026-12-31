@@ -115,6 +115,7 @@ function setShown(el, shown, display) {
   el.style.display = shown ? (display || '') : 'none';
 }
 function closeChatPane() {
+  document.body.classList.remove('chat-open');
   currentChat = null;
   currentChannel = null;
   setShown($('viewChat'), false);
@@ -429,6 +430,8 @@ function renderMyProfile() {
   if (ha) {
     ha.innerHTML = photo ? `<img src="${esc(photo)}" alt="" onerror="this.parentNode.textContent='${esc(nameOf(me)[0].toUpperCase())}'">` : esc(nameOf(me)[0].toUpperCase());
   }
+  const ra = $('railAvatar');
+  if (ra) ra.innerHTML = photo ? `<img src="${esc(photo)}" alt="">` : esc(nameOf(me)[0].toUpperCase());
   $('myPhone').textContent =
     (phoneOfEmail(me.email) || me.email || '') + (me.username ? '  ·  @' + me.username : '');
 }
@@ -666,6 +669,112 @@ window.togglePin = (ev, id) => {
   renderChats();
 };
 
+
+// ---- Web-style chat organisation: favorites, marked-unread, row menu ----
+function irIdList(key) { try { return JSON.parse(localStorage.getItem(key) || '[]'); } catch { return []; } }
+function irToggleId(key, id) {
+  let ids = irIdList(key);
+  const on = !ids.includes(id);
+  ids = on ? [...ids, id] : ids.filter(x => x !== id);
+  localStorage.setItem(key, JSON.stringify(ids));
+  return on;
+}
+window.irFavorites = () => irIdList('ir_favorites');
+window.irMarkedUnread = () => irIdList('ir_marked_unread');
+function clearMarkedUnread(id) {
+  const ids = irIdList('ir_marked_unread');
+  if (ids.includes(id)) localStorage.setItem('ir_marked_unread',
+    JSON.stringify(ids.filter(x => x !== id)));
+}
+window.irMarkChatRead = async id => {
+  clearMarkedUnread(id);
+  const c = conversations.find(x => x.id === id);
+  if (c) c.unread = 0;
+  localStorage.setItem('ir_seen_' + id, String(Date.now()));
+  renderChats();
+  try {
+    if (me) await sb.from('messages').update({ read_at: new Date().toISOString() })
+      .eq('conversation_id', id).neq('sender_id', me.id).is('read_at', null);
+  } catch {}
+};
+window.irChatRowMenu = (ev, id) => {
+  ev.preventDefault(); ev.stopPropagation();
+  const old = document.getElementById('chatRowMenu'); if (old) old.remove();
+  const c = conversations.find(x => x.id === id); if (!c) return;
+  const arch = irIdList('ir_archived').includes(id);
+  const muted = irIdList('ir_muted_chats').includes(id);
+  const fav = window.irFavorites().includes(id);
+  const pinned = pinnedIds().includes(id);
+  const unread = c.unread > 0 || window.irMarkedUnread().includes(id);
+  const menu = document.createElement('div');
+  menu.id = 'chatRowMenu';
+  menu.innerHTML =
+    `<button type="button" data-a="open">Open chat</button>` +
+    `<button type="button" data-a="read">${unread ? 'Mark as read' : 'Mark as unread'}</button>` +
+    `<button type="button" data-a="pin">${pinned ? 'Unpin chat' : 'Pin chat'}</button>` +
+    `<button type="button" data-a="mute">${muted ? 'Unmute notifications' : 'Mute notifications'}</button>` +
+    `<button type="button" data-a="fav">${fav ? 'Remove from Favorites' : 'Add to Favorites'}</button>` +
+    `<button type="button" data-a="archive">${arch ? 'Unarchive chat' : 'Archive chat'}</button>` +
+    `<button type="button" data-a="delete" class="danger-text">Delete chat</button>`;
+  document.body.appendChild(menu);
+  const x = Math.min(ev.clientX || 40, innerWidth - 240);
+  const y = Math.min(ev.clientY || 80, innerHeight - menu.offsetHeight - 12);
+  menu.style.left = Math.max(8, x) + 'px';
+  menu.style.top = Math.max(8, y) + 'px';
+  menu.onclick = e => {
+    const a = e.target.dataset && e.target.dataset.a;
+    menu.remove();
+    if (a === 'open') openChat(id);
+    else if (a === 'read') {
+      if (unread) irMarkChatRead(id);
+      else { irToggleId('ir_marked_unread', id); renderChats(); }
+    } else if (a === 'pin') togglePin({ stopPropagation() {} }, id);
+    else if (a === 'mute') swipeMute(id);
+    else if (a === 'fav') { irToggleId('ir_favorites', id); renderChats(); }
+    else if (a === 'archive') {
+      if (arch) {
+        localStorage.setItem('ir_archived',
+          JSON.stringify(irIdList('ir_archived').filter(x => x !== id)));
+        renderChats();
+      } else swipeArchive(id);
+    } else if (a === 'delete') swipeDelete(id);
+  };
+  setTimeout(() => document.addEventListener('click', function h(e2) {
+    if (!menu.contains(e2.target)) { menu.remove(); document.removeEventListener('click', h); }
+  }), 0);
+};
+window.irOpenArchived = () => {
+  let v = document.getElementById('archivedView');
+  if (!v) {
+    v = document.createElement('div'); v.id = 'archivedView';
+    document.body.appendChild(v);
+  }
+  const arch = irIdList('ir_archived');
+  const rows = conversations.filter(c => arch.includes(c.id));
+  v.innerHTML = `<header class="overlay-bar wa-bar">
+      <button class="iconbtn dark" type="button" aria-label="Back"
+        onclick="document.getElementById('archivedView').hidden=true">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <div class="chat-head-text"><div class="overlay-title">Archived</div>
+      <div class="overlay-sub">${rows.length} chat${rows.length === 1 ? '' : 's'}</div></div></header>
+    <div class="overlay-body"><div class="list">` +
+    (rows.map(c => `<div class="item clickable" onclick="document.getElementById('archivedView').hidden=true;openChat('${c.id}')">
+        ${avatarHtml(chatName(c), undefined, chatPhoto(c))}
+        <span class="grow"><span class="name">${esc(chatName(c))}</span>
+        <span class="preview" style="display:block">${esc(previewOf(c.lastMessage))}</span></span>
+        <button class="small ghost" type="button"
+          onclick="event.stopPropagation();irUnarchiveChat('${c.id}')">Unarchive</button>
+      </div>`).join('') ||
+      '<p class="empty">No archived chats. Right-click a chat (or swipe right on phone) to archive it.</p>') +
+    '</div></div>';
+  v.hidden = false;
+};
+window.irUnarchiveChat = id => {
+  localStorage.setItem('ir_archived',
+    JSON.stringify(irIdList('ir_archived').filter(x => x !== id)));
+  renderChats(); irOpenArchived();
+};
+
 function renderChats() {
   const q = ($('chatSearch').value || '').trim().toLowerCase();
   const pins = pinnedIds();
@@ -673,7 +782,18 @@ function renderChats() {
     (pins.includes(y.id) - pins.includes(x.id)) ||
     new Date(y.lastMessage?.created_at || 0) - new Date(x.lastMessage?.created_at || 0));
   const visible = window.irVisibleChats ? irVisibleChats(sorted) : sorted;
-  const rows = visible.filter(c => !q || chatName(c).toLowerCase().includes(q));
+  const rows = visible.filter(c => !q || chatName(c).toLowerCase().includes(q) ||
+    previewOf(c.lastMessage).toLowerCase().includes(q));
+  const archRow = $('archivedRow');
+  if (archRow) {
+    const archCount = conversations.filter(c => irIdList('ir_archived').includes(c.id)).length;
+    archRow.innerHTML = archCount && !q
+      ? `<div class="item clickable archived-row" onclick="irOpenArchived()">
+           <span class="arch-ic"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/></svg></span>
+           <span class="grow"><span class="name">Archived</span></span>
+           <span class="arch-count">${archCount}</span></div>`
+      : '';
+  }
   $('chats').innerHTML = rows.map(c => {
     const other = c.type === 'group' ? null
       : (c.memberProfiles || []).find(u => u.id !== me.id);
@@ -688,13 +808,16 @@ function renderChats() {
      <div class="swipe-actions swipe-left-actions">
        <button type="button" class="sw-delete" onclick="event.stopPropagation();swipeDelete('${c.id}')">Delete</button>
      </div>
-     <div class="item clickable chat-row" data-conv="${c.id}" onclick="openChat('${c.id}')">
+     <div class="item clickable chat-row ${currentChat && currentChat.id === c.id ? 'sel' : ''}" data-conv="${c.id}" onclick="openChat('${c.id}')" oncontextmenu="irChatRowMenu(event,'${c.id}')">
       ${avatarHtml(chatName(c), other ? isOnline(other) : undefined, chatPhoto(c))}
       <span class="grow"><span class="name">${esc(chatName(c))}${c.type === 'group' ? ' <span class="group-tag">Group</span>' : ''}${muted ? ' 🔕' : ''}</span>
       <span class="preview" style="display:block">${preview}</span></span>
       <span class="unread-wrap">
        <span class="time ${c.unread ? 'unread-time' : ''}">${fmtTime(c.lastMessage?.created_at)}</span>
-       ${c.unread ? `<span class="badge">${c.unread}</span>` : ''}
+       ${c.unread ? `<span class="badge">${c.unread}</span>`
+         : (window.irMarkedUnread().includes(c.id) ? '<span class="badge dot-badge" title="Marked as unread"></span>' : '')}
+       <button class="row-chevron" type="button" aria-label="Chat options" title="Chat options"
+         onclick="irChatRowMenu(event,'${c.id}')">⌄</button>
        <button class="pinbtn ${pins.includes(c.id) ? 'pinned' : ''}" title="Pin chat"
          onclick="togglePin(event,'${c.id}')"><span class="ir-ic" data-ic="pin"></span></button>
       </span>
@@ -842,6 +965,9 @@ window.openChat = async (id, opts) => {
   setShown($('stickers'), false);
   setShown($('attachRow'), false);
   setShown($('viewChat'), true, 'flex');
+  document.body.classList.add('chat-open');
+  clearMarkedUnread(id);
+  renderChats();
   if (!(opts && opts.fromPop)) pushNav({ view: currentTab, chat: true, chatId: id });
   loadMessages();
 };
@@ -1537,6 +1663,7 @@ window.openChannel = async (id, opts) => {
   setShown($('stickers'), false);
   setShown($('attachRow'), false);
   setShown($('viewChat'), true, 'flex');
+  document.body.classList.add('chat-open');
   if (!(opts && opts.fromPop)) pushNav({ view: currentTab, chat: true, channelId: id });
   loadChannelPosts();
 };
@@ -2082,7 +2209,8 @@ async function renderChatMenu() {
     `<button type="button" onclick="hideChatMenu();chatDelete()">Delete chat</button>` +
     (group ? '' :
       `<button type="button" onclick="hideChatMenu();chatBlockToggle()">${blocked ? 'Unblock' : 'Block'}</button>` +
-      `<button type="button" onclick="hideChatMenu();chatReport()">Report</button>`);
+      `<button type="button" onclick="hideChatMenu();chatReport()">Report</button>`) +
+    `<button type="button" onclick="hideChatMenu();goHome()">Close chat</button>`;
 }
 window.hideChatMenu = hideChatMenu;
 window.toggleChatMenu = async e => {
@@ -2258,3 +2386,87 @@ function bindSwipeRows() {
     row.addEventListener('pointercancel', end);
   });
 }
+
+
+// ---- Web behaviours: keyboard shortcuts, drag & drop, paste, scroll btn ----
+document.addEventListener('keydown', e => {
+  const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName || '');
+  const mod = e.ctrlKey || e.metaKey;
+  if (e.key === 'Escape') {
+    const rm = document.getElementById('chatRowMenu'); if (rm) { rm.remove(); return; }
+    if (!$('menuDrop').hidden) { $('menuDrop').hidden = true; return; }
+    if (currentChat && !$('viewChat').hidden) { goHome(); return; }
+    return;
+  }
+  if (!mod || !$('main') || $('main').hidden) return;
+  const k = e.key.toLowerCase();
+  if (e.altKey && e.shiftKey && k === 'n') { e.preventDefault(); openNewGroup(); }
+  else if (e.altKey && k === 'n') { e.preventDefault(); showTab('Contacts'); }
+  else if (k === 'k' || (e.altKey && k === '/')) {
+    e.preventDefault(); showTab('Chats'); setTimeout(() => $('chatSearch').focus(), 30);
+  } else if (e.shiftKey && k === 'f' && currentChat) {
+    e.preventDefault(); openChatSearch();
+  } else if (e.altKey && e.shiftKey && currentChat && k === 'p') {
+    e.preventDefault(); togglePin({ stopPropagation() {} }, currentChat.id);
+  } else if (e.altKey && e.shiftKey && currentChat && k === 'm') {
+    e.preventDefault(); swipeMute(currentChat.id);
+  } else if (e.altKey && e.shiftKey && currentChat && k === 'e') {
+    e.preventDefault(); swipeArchive(currentChat.id); goHome();
+  } else if (e.altKey && e.shiftKey && currentChat && k === 'u') {
+    e.preventDefault(); irToggleId('ir_marked_unread', currentChat.id); goHome();
+  }
+});
+async function irSendDroppedFile(f) {
+  if (!currentChat) throw new Error('Open a chat first, then drop the file.');
+  const ext = (f.name.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
+  if (f.type.startsWith('image/')) {
+    const blob = window.irCompressImage ? await irCompressImage(f) : f;
+    await uploadMedia(blob, blob.type === 'image/jpeg' ? 'jpg' : ext, 'image', f.name || 'Photo');
+  } else if (f.type.startsWith('video/')) {
+    await uploadMedia(f, ext, 'video', f.name);
+  } else if (f.type.startsWith('audio/')) {
+    await uploadMedia(f, ext, 'voice', f.name);
+  } else {
+    await uploadMedia(f, ext, 'document',
+      '<span class="ir-ic" data-ic="doc"></span>DOC|' + f.name + '|' + f.size);
+  }
+}
+window.irSendDroppedFile = irSendDroppedFile;
+['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, e => {
+  if (currentChat && e.dataTransfer && [...e.dataTransfer.types].includes('Files')) {
+    e.preventDefault();
+    $('viewChat').classList.add('drop-over');
+  }
+}));
+document.addEventListener('dragleave', e => {
+  if (!e.relatedTarget) $('viewChat').classList.remove('drop-over');
+});
+document.addEventListener('drop', e => {
+  $('viewChat').classList.remove('drop-over');
+  if (!currentChat || !e.dataTransfer || !e.dataTransfer.files.length) return;
+  e.preventDefault();
+  [...e.dataTransfer.files].slice(0, 5).forEach(f =>
+    irSendDroppedFile(f).catch(showError));
+});
+document.addEventListener('paste', e => {
+  if (!currentChat || document.activeElement !== $('messageText')) return;
+  const f = [...(e.clipboardData || {}).files || []][0];
+  if (f && f.type.startsWith('image/')) {
+    e.preventDefault();
+    irSendDroppedFile(new File([f], 'pasted-photo.png', { type: f.type })).catch(showError);
+  }
+});
+// Scroll-to-bottom button appears when reading older messages.
+(function () {
+  const msgs = $('messages'); if (!msgs) return;
+  const btn = document.createElement('button');
+  btn.id = 'scrollBottomBtn'; btn.type = 'button';
+  btn.setAttribute('aria-label', 'Scroll to latest messages');
+  btn.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 9l7 7 7-7"/></svg>';
+  btn.hidden = true;
+  $('viewChat').appendChild(btn);
+  btn.onclick = () => msgs.scrollTo({ top: msgs.scrollHeight, behavior: 'smooth' });
+  msgs.addEventListener('scroll', () => {
+    btn.hidden = msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 240;
+  }, { passive: true });
+})();
