@@ -1062,3 +1062,10 @@ body.dark #notifPopup{background:#202c33;color:#e9edef}
 #callArea.video-mode .ctl:has(#endCallBtn){order:5}
 #callMoreSheet{bottom:calc(122px + env(safe-area-inset-bottom,0px))}
 #callArea.minimized #callPanel{display:none!important}
+
+/* v46 My status row + views bar */
+.my-status .status-ring{position:relative}
+#storyViewsBar{position:relative;z-index:3;text-align:center;color:#fff;
+ font-size:15px;font-weight:600;padding:14px;
+ background:linear-gradient(transparent,rgba(0,0,0,.55))}
+#storyViewsBar[hidden]{display:none!important}

@@ -1173,12 +1173,29 @@ async function loadStoriesChannels() {
       !window.irStatusVisible || irStatusVisible(st.author));
     const mine = storiesData.filter(st => st.user_id === me.id);
     const photo = myPhoto();
-    const myStatus = `
+    // Own status views (story_views table; 0 until supabase/status-views.sql runs)
+    let myViews = 0;
+    if (mine.length) {
+      try {
+        const { data: vs } = await sb.from('story_views')
+          .select('story_id,viewer_id').in('story_id', mine.map(st => st.id));
+        const seen = new Set((vs || []).map(v => v.story_id + ':' + v.viewer_id));
+        myViews = seen.size;
+      } catch {}
+    }
+    window.__irMyStatusViews = myViews;
+    const addRow = `
       <div class="item clickable add-status" onclick="openAddStatusSheet()">
        <span class="add-status-av">${photo ? `<img src="${esc(photo)}" alt="">` : `<span class="person-ic"><span class="ir-ic" data-ic="contact"></span></span>`}<span class="story-plus">+</span></span>
        <span class="grow"><span class="name">Add status</span>
        <span class="preview" style="display:block">${mine.length ? 'Tap to add more' : 'Last photo you took?'}</span></span>
       </div>`;
+    const myStatus = mine.length ? `
+      <div class="item clickable my-status" onclick="openStory(${storiesData.indexOf(mine[0])})">
+       <span class="status-ring add-status-av">${photo ? `<img src="${esc(photo)}" alt="">` : avatarHtml(nameOf(me))}<span class="story-plus" onclick="event.stopPropagation();openAddStatusSheet()">+</span></span>
+       <span class="grow"><span class="name">My status</span>
+       <span class="preview" style="display:block">👁 ${myViews} view${myViews === 1 ? '' : 's'} · ${fmtTime(mine[0].created_at)}</span></span>
+      </div>` + addRow : addRow;
     const others = storiesData.filter(st => st.user_id !== me.id);
     const seenAuthors = new Set(); const uniq = others.filter(st => !seenAuthors.has(st.user_id) && seenAuthors.add(st.user_id));
     $('stories').innerHTML = myStatus + uniq.map(st => {
@@ -1355,6 +1372,24 @@ window.openStory = async index => {
   $('storyReply').placeholder = st.user_id === me.id
     ? 'Your status' : 'Reply to ' + nameOf(st.author) + '…';
   $('storyReplyBar').style.display = st.user_id === me.id ? 'none' : 'flex';
+  const viewsBar = $('storyViewsBar');
+  if (viewsBar) {
+    viewsBar.hidden = st.user_id !== me.id;
+    if (st.user_id === me.id) {
+      viewsBar.textContent = '👁 … views';
+      try {
+        const { data: vs } = await sb.from('story_views')
+          .select('viewer_id').eq('story_id', st.id);
+        const n = new Set((vs || []).map(v => v.viewer_id)).size;
+        viewsBar.textContent = '👁 ' + n + ' view' + (n === 1 ? '' : 's');
+      } catch { viewsBar.textContent = '👁 0 views'; }
+    } else {
+      // Record my view of someone else's status (ignore if table not set up yet)
+      try { await sb.from('story_views').upsert(
+        { story_id: st.id, viewer_id: me.id },
+        { onConflict: 'story_id,viewer_id', ignoreDuplicates: true }); } catch {}
+    }
+  }
   let stBody = st.body || '', stStyle = '', stMusic = '';
   const sm = stBody.match(/^\[\[(?:bg=([^;\]]+);font=(\w+)(?:;music=(\w+))?|music=(\w+))\]\]([\s\S]*)$/);
   if (sm) { stBody = sm[5]; stMusic = sm[3] || sm[4] || '';
@@ -1419,7 +1454,7 @@ $('storyReplySend').onclick = async () => {
   } catch (e) { showError(e); }
 };
 
-// ---- Add status bottom sheet: Text / Music / Layout / Voice + gallery ----
+// ---- Add status bottom sheet: Text / Music / Voice + gallery ----
 // Own generated music tracks (WebAudio melodies, no copyrighted audio).
 const STATUS_MUSIC = {
   sunrise: { label: 'Sunrise Melody', type: 'triangle', notes: [[261.63,0,.5],[329.63,.5,.5],[392,1,.5],[523.25,1.5,.9],[392,2.5,.5],[440,3,.5],[523.25,3.5,1.1]] },
@@ -1476,12 +1511,6 @@ window.asChoose = mode => {
   $('asVoicePanel').hidden = mode !== 'voice';
   if (mode === 'text') { closeAddStatusSheet(); openStoryComposer('text'); return; }
   if (mode === 'music') $('asOptMusic').classList.add('sel');
-  if (mode === 'layout') {
-    $('asOptLayout').classList.add('sel');
-    asMulti = true; $('asMultiBtn').classList.add('on');
-    $('asGridHint').textContent = 'Layout: pick 2–4 photos, then tap Next.';
-    if (!asFiles.length) $('asFiles').click();
-  }
   asRenderGrid();
 };
 function asRenderMusic() {
@@ -1526,16 +1555,13 @@ function asRenderGrid() {
   grid.innerHTML = camTile + tiles + galTile;
   $('asSelCount').textContent = asSelected.size ? asSelected.size + ' selected' : '';
   $('asNext').hidden = !asSelected.size;
-  $('asNext').textContent = asMode === 'layout' ? 'Make layout ›' : 'Next ›';
+  $('asNext').textContent = 'Next ›';
 }
 window.asRenderGrid = asRenderGrid;
 window.asTapFile = i => {
-  if (asMulti || asMode === 'layout') {
+  if (asMulti) {
     if (asSelected.has(i)) asSelected.delete(i);
-    else {
-      if (asMode === 'layout' && asSelected.size >= 4) { $('asGridHint').textContent = 'Layout takes up to 4 photos.'; return; }
-      asSelected.add(i);
-    }
+    else asSelected.add(i);
     asRenderGrid();
   } else {
     asSelected = new Set([i]); asNext();
@@ -1544,7 +1570,7 @@ window.asTapFile = i => {
 $('asFiles').onchange = () => {
   [...$('asFiles').files].forEach(f => { f._url = URL.createObjectURL(f); asFiles.unshift(f); });
   $('asFiles').value = '';
-  if (asFiles.length && !asMulti && asMode !== 'layout') asSelected = new Set([0]);
+  if (asFiles.length && !asMulti) asSelected = new Set([0]);
   asRenderGrid();
 };
 $('asCamFile').onchange = () => {
@@ -1553,36 +1579,14 @@ $('asCamFile').onchange = () => {
   f._url = URL.createObjectURL(f); asFiles.unshift(f);
   asSelected = new Set([0]); asNext();
 };
-async function asCollage(files) {
-  const W = 1080, H = 1920, cv = document.createElement('canvas');
-  cv.width = W; cv.height = H;
-  const cx = cv.getContext('2d'); cx.fillStyle = '#111'; cx.fillRect(0, 0, W, H);
-  const imgs = await Promise.all(files.map(f => new Promise((res, rej) => {
-    const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = f._url;
-  })));
-  const cells = imgs.length === 2 ? [[0,0,W,H/2],[0,H/2,W,H/2]]
-    : imgs.length === 3 ? [[0,0,W,H/2],[0,H/2,W/2,H/2],[W/2,H/2,W/2,H/2]]
-    : [[0,0,W/2,H/2],[W/2,0,W/2,H/2],[0,H/2,W/2,H/2],[W/2,H/2,W/2,H/2]];
-  imgs.forEach((im, i) => {
-    const [x, y, w, h] = cells[i], sc = Math.max(w / im.width, h / im.height);
-    const dw = im.width * sc, dh = im.height * sc;
-    cx.save(); cx.beginPath(); cx.rect(x + 3, y + 3, w - 6, h - 6); cx.clip();
-    cx.drawImage(im, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh); cx.restore();
-  });
-  return new Promise(res => cv.toBlob(b =>
-    res(new File([b], 'layout-status.jpg', { type: 'image/jpeg' })), 'image/jpeg', 0.9));
-}
 window.asNext = async () => {
   const picked = [...asSelected].map(i => asFiles[i]).filter(Boolean);
   if (!picked.length) return;
   closeAddStatusSheet();
   openStoryComposer('media');
-  if (asMode === 'layout' && picked.length >= 2) {
-    try { pickStoryFile(await asCollage(picked.slice(0, 4))); }
-    catch { pickStoryFile(picked[0]); }
-  } else pickStoryFile(picked[0]);
-  if (picked.length > 1 && asMode !== 'layout')
-    $('storyMsg').textContent = 'First photo added. Use Layout for a collage of ' + picked.length + ' photos.';
+  pickStoryFile(picked[0]);
+  if (picked.length > 1)
+    $('storyMsg').textContent = 'First photo added.';
 };
 
 // Voice status recording

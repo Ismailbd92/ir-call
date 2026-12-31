@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>IR Call — Chat</title>
 <style>[hidden]{display:none!important}</style>
-<link rel="stylesheet" href="styles.css?v=45">
+<link rel="stylesheet" href="styles.css?v=46">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#ffffff">
 <meta name="mobile-web-app-capable" content="yes">
@@ -330,7 +330,7 @@
  </div>
 </div>
 
-<!-- Add status bottom sheet (Ismail screenshot: Text/Music/Layout/Voice + gallery) -->
+<!-- Add status bottom sheet (Ismail screenshot: Text/Music/Voice + gallery) -->
 <div id="addStatusSheet" hidden>
  <div class="as-backdrop" onclick="closeAddStatusSheet()"></div>
  <div class="as-sheet" role="dialog" aria-label="Add status">
@@ -342,7 +342,6 @@
   <div class="as-options">
    <button type="button" class="as-opt" onclick="asChoose('text')"><span class="as-circle"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M3 17.2V21h3.8L17.9 9.9l-3.8-3.8L3 17.2zM20.7 7a2.4 2.4 0 0 0-3.4-3.4L15 5.9l3.8 3.8 1.9-2.7z"/></svg></span>Text</button>
    <button type="button" class="as-opt" id="asOptMusic" onclick="asChoose('music')"><span class="as-circle"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M9 18.5A2.5 2.5 0 1 1 6.5 16c.54 0 1.04.17 1.5.47V5l11-2v12.5a2.5 2.5 0 1 1-2-2.45V6.2L9 7.8v10.7z"/></svg></span>Music</button>
-   <button type="button" class="as-opt" id="asOptLayout" onclick="asChoose('layout')"><span class="as-circle"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 12v8"/></svg></span>Layout</button>
    <button type="button" class="as-opt" onclick="asChoose('voice')"><span class="as-circle"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0h-2a4 4 0 0 1-8 0z"/><path d="M11 17h2v4h-2z"/></svg></span>Voice</button>
   </div>
   <div id="asMusicPanel" class="as-panel" hidden>
@@ -424,6 +423,7 @@
   <button id="storyViewerClose" class="iconbtn" aria-label="Close" type="button">✕</button>
  </header>
  <div id="storyViewerBody"></div>
+ <div id="storyViewsBar" hidden>👁 0 views</div>
  <div id="storyReplyBar">
   <input id="storyReply" placeholder="Reply to status…">
   <button id="storyReplySend" class="roundbtn send" aria-label="Send reply" type="button">
@@ -537,15 +537,15 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="icons.js?v=45"></script>
-<script src="config.js?v=45"></script>
-<script src="app.js?v=45"></script>
-<script src="calls.js?v=45"></script>
-<script src="settings.js?v=45"></script>
-<script src="features.js?v=45"></script>
-<script src="tools.js?v=45"></script>
+<script src="icons.js?v=46"></script>
+<script src="config.js?v=46"></script>
+<script src="app.js?v=46"></script>
+<script src="calls.js?v=46"></script>
+<script src="settings.js?v=46"></script>
+<script src="features.js?v=46"></script>
+<script src="tools.js?v=46"></script>
 <script>
-if('serviceWorker' in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!swReloaded){swReloaded=true;location.reload();}});window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js?v=45').then(r=>{r.update();if(r.waiting)r.waiting.postMessage({type:'SKIP_WAITING'});r.addEventListener('updatefound',()=>{const w=r.installing;if(w)w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)w.postMessage({type:'SKIP_WAITING'});});});}).catch(()=>{});});}
+if('serviceWorker' in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!swReloaded){swReloaded=true;location.reload();}});window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js?v=46').then(r=>{r.update();if(r.waiting)r.waiting.postMessage({type:'SKIP_WAITING'});r.addEventListener('updatefound',()=>{const w=r.installing;if(w)w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)w.postMessage({type:'SKIP_WAITING'});});});}).catch(()=>{});});}
 </script>
 </body>
 </html>
