@@ -127,6 +127,7 @@ function showTab(name, opts) {
   const sub = $('appSub');
   if (sub) { sub.hidden = name !== 'Contacts';
     sub.textContent = friends.length + ' contact' + (friends.length === 1 ? '' : 's'); }
+  if (name === 'Contacts' && window.renderContactGroups) renderContactGroups();
   if (window.irOnTab) irOnTab(name);
   setShown($('menuDrop'), false);
   if (entered && !(opts && opts.fromPop)) pushNav({ view: name, chat: false });
@@ -1439,6 +1440,28 @@ window.asVoiceUse = () => {
   pickStoryFile(file);
   $('storyMsg').textContent = 'Voice status ready — tap send to post.';
 };
+
+// Green + button group options: existing groups in Select contact +
+// Communities options sheet (open group / create group / community).
+function groupRowHtml(g) {
+  return `<div class="item clickable" onclick="closeGroupOptions();openChat('${g.id}')">
+   ${avatarHtml(chatName(g), undefined, groupPhoto(g))}
+   <span class="grow"><span class="name">${esc(chatName(g))}</span>
+   <span class="preview" style="display:block">${(g.memberProfiles || []).length} members</span></span></div>`;
+}
+window.renderContactGroups = () => {
+  const el = $('contactGroups'); if (!el) return;
+  const groups = conversations.filter(c => c.type === 'group');
+  el.innerHTML = groups.map(groupRowHtml).join('') ||
+    '<p class="empty">No groups yet. Tap New group above to create one.</p>';
+};
+window.openCommunityOptions = () => {
+  const groups = conversations.filter(c => c.type === 'group');
+  $('groupOptionsList').innerHTML = groups.map(groupRowHtml).join('') ||
+    '<p class="empty">No groups yet. Create one above.</p>';
+  $('groupOptionsSheet').hidden = false;
+};
+window.closeGroupOptions = () => { $('groupOptionsSheet').hidden = true; };
 
 $('createChannel').onclick = async () => {
   const { error } = await sb.rpc('create_channel', {

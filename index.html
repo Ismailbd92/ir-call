@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>IR Call — Chat</title>
 <style>[hidden]{display:none!important}</style>
-<link rel="stylesheet" href="styles.css?v=22">
+<link rel="stylesheet" href="styles.css?v=23">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b7a6e">
 <meta name="mobile-web-app-capable" content="yes">
@@ -136,6 +136,7 @@
   <div id="viewCommunities" class="view" hidden>
    
    <div id="communitiesList"></div>
+   <button id="fabCommunity" class="fab-green fab-fixed" type="button" aria-label="Community and group options" onclick="openCommunityOptions()"><svg viewBox="0 0 24 24" width="28" height="28" fill="#fff"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg></button>
   </div>
 
   <!-- Calls tab -->
@@ -156,6 +157,8 @@
     <button class="item clickable nc-row" type="button" onclick="showTab('Communities');irCreateCommunity()"><span class="nc-ic"><span class="ir-ic" data-ic="community"></span></span><span class="grow"><span class="name">New community</span></span></button>
     <button class="item clickable nc-row" type="button" onclick="document.getElementById('settingsView').hidden=false;openSettingsSection('events')"><span class="nc-ic"><span class="ir-ic" data-ic="event"></span></span><span class="grow"><span class="name">New event</span></span></button>
    </div>
+   <h2 class="section">Your groups</h2>
+   <div id="contactGroups" class="list"></div>
    <h2 class="section contacts-head">Contacts on IR Call</h2>
    <div class="item clickable" onclick="openNotes()"><span class="nc-ic you-ic"><span class="ir-ic" data-ic="note"></span></span><span class="grow"><span class="name">You</span><span class="preview" style="display:block">Message yourself for personal notes</span></span></div>
    <div id="friends" class="list"></div>
@@ -295,6 +298,25 @@
  </header>
  <div class="overlay-body">
   <p class="note pad">Channels are now in the Updates tab.</p>
+ </div>
+</div>
+
+<!-- Group / community options sheet (green + button) -->
+<div id="groupOptionsSheet" hidden>
+ <div class="as-backdrop" onclick="closeGroupOptions()"></div>
+ <div class="as-sheet" role="dialog" aria-label="Group options">
+  <div class="as-handle"></div>
+  <header class="as-head">
+   <button class="as-x" type="button" aria-label="Close" onclick="closeGroupOptions()">✕</button>
+   <h3>Groups &amp; community</h3><span class="as-head-sp"></span>
+  </header>
+  <div class="newchat-rows">
+   <button class="item clickable nc-row" type="button" onclick="closeGroupOptions();irCreateCommunity()"><span class="nc-ic"><span class="ir-ic" data-ic="community"></span></span><span class="grow"><span class="name">New community</span><span class="preview" style="display:block">Create a community with groups</span></span></button>
+   <button class="item clickable nc-row" type="button" onclick="closeGroupOptions();openNewGroup()"><span class="nc-ic"><span class="ir-ic" data-ic="group"></span></span><span class="grow"><span class="name">New group</span><span class="preview" style="display:block">Create a group chat</span></span></button>
+   <button class="item clickable nc-row" type="button" onclick="closeGroupOptions();showTab('Contacts')"><span class="nc-ic"><span class="ir-ic" data-ic="contact"></span></span><span class="grow"><span class="name">New contact / event</span><span class="preview" style="display:block">Select contact options</span></span></button>
+  </div>
+  <h2 class="section">Open a group</h2>
+  <div id="groupOptionsList" class="list"></div>
  </div>
 </div>
 
@@ -491,13 +513,13 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="icons.js?v=22"></script>
-<script src="config.js?v=22"></script>
-<script src="app.js?v=22"></script>
-<script src="calls.js?v=22"></script>
-<script src="settings.js?v=22"></script>
-<script src="features.js?v=22"></script>
-<script src="tools.js?v=22"></script>
+<script src="icons.js?v=23"></script>
+<script src="config.js?v=23"></script>
+<script src="app.js?v=23"></script>
+<script src="calls.js?v=23"></script>
+<script src="settings.js?v=23"></script>
+<script src="features.js?v=23"></script>
+<script src="tools.js?v=23"></script>
 <script>
 if('serviceWorker' in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!swReloaded){swReloaded=true;location.reload();}});window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{});});}
 </script>
