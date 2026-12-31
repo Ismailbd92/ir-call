@@ -473,26 +473,37 @@ async function loadConversations() {
   if (error) throw error;
   const ids = (mine || []).map(r => r.conversation_id);
   if (!ids.length) { conversations = []; return; }
-  const [{ data: convs }, { data: members }] = await Promise.all([
-    sb.from('conversations').select('id,type,name,created_by').in('id', ids),
-    sb.from('conversation_members')
-      .select('conversation_id, profiles(id,username,display_name,last_seen)')
-      .in('conversation_id', ids)
+  let membersRes = await sb.from('conversation_members')
+    .select('conversation_id, role, joined_at, profiles(id,username,display_name,last_seen)')
+    .in('conversation_id', ids);
+  if (membersRes.error) { // role column not added yet (group-admin.sql)
+    membersRes = await sb.from('conversation_members')
+      .select('conversation_id, joined_at, profiles(id,username,display_name,last_seen)')
+      .in('conversation_id', ids);
+  }
+  const [{ data: convs }] = await Promise.all([
+    sb.from('conversations').select('id,type,name,created_by,created_at').in('id', ids)
   ]);
+  const members = membersRes.data;
   conversations = (convs || []).map(c => ({
     ...c,
     memberProfiles: (members || [])
       .filter(m => m.conversation_id === c.id && m.profiles)
-      .map(m => m.profiles),
-    lastMessage: null
+      .map(m => ({ ...m.profiles, role: m.role || (m.profiles.id === c.created_by ? 'admin' : 'member'), joined_at: m.joined_at })),
+    lastMessage: null,
+    unread: 0
   }));
   const { data: last } = await sb.from('messages')
-    .select('conversation_id,kind,body,created_at')
+    .select('conversation_id,sender_id,kind,body,created_at')
     .in('conversation_id', ids)
-    .order('created_at', { ascending: false }).limit(200);
+    .order('created_at', { ascending: false }).limit(300);
   for (const m of last || []) {
     const c = conversations.find(x => x.id === m.conversation_id);
-    if (c && !c.lastMessage) c.lastMessage = m;
+    if (!c) continue;
+    if (!c.lastMessage) c.lastMessage = m;
+    const seenAt = Number(localStorage.getItem('ir_seen_' + c.id) || 0);
+    if (m.sender_id !== me.id && new Date(m.created_at).getTime() > seenAt &&
+        (!currentChat || currentChat.id !== c.id)) c.unread++;
   }
   if (currentChat) {
     const fresh = conversations.find(c => c.id === currentChat.id);
@@ -555,20 +566,40 @@ async function refresh() {
   } catch (e) { showError(e); }
 }
 
+function pinnedIds() {
+  try { return JSON.parse(localStorage.getItem('ir_pinned') || '[]'); } catch { return []; }
+}
+window.togglePin = (ev, id) => {
+  ev.stopPropagation();
+  let pins = pinnedIds();
+  pins = pins.includes(id) ? pins.filter(x => x !== id) : [...pins, id];
+  localStorage.setItem('ir_pinned', JSON.stringify(pins));
+  renderChats();
+};
+
 function renderChats() {
   const q = ($('chatSearch').value || '').trim().toLowerCase();
+  const pins = pinnedIds();
   const sorted = [...conversations].sort((x, y) =>
+    (pins.includes(y.id) - pins.includes(x.id)) ||
     new Date(y.lastMessage?.created_at || 0) - new Date(x.lastMessage?.created_at || 0));
   const rows = sorted.filter(c => !q || chatName(c).toLowerCase().includes(q));
   $('chats').innerHTML = rows.map(c => {
     const other = c.type === 'group' ? null
       : (c.memberProfiles || []).find(u => u.id !== me.id);
+    const mine = c.lastMessage && c.lastMessage.sender_id === me.id;
+    const preview = (mine ? '✓✓ ' : '') + previewOf(c.lastMessage);
     return `
     <div class="item clickable" onclick="openChat('${c.id}')">
      ${avatarHtml(chatName(c), other ? isOnline(other) : undefined)}
      <span class="grow"><span class="name">${esc(chatName(c))}</span>
-     <span class="preview" style="display:block">${esc(previewOf(c.lastMessage))}</span></span>
-     <span class="time">${fmtTime(c.lastMessage?.created_at)}</span>
+     <span class="preview" style="display:block">${esc(preview)}</span></span>
+     <span class="unread-wrap">
+      <span class="time ${c.unread ? 'unread-time' : ''}">${fmtTime(c.lastMessage?.created_at)}</span>
+      ${c.unread ? `<span class="badge">${c.unread}</span>` : ''}
+      <button class="pinbtn ${pins.includes(c.id) ? 'pinned' : ''}" title="Pin chat"
+        onclick="togglePin(event,'${c.id}')">📌</button>
+     </span>
     </div>`;
   }).join('') || `<p class="empty">${q ? 'No chats found.' : 'No chats yet. Tap the green button to start chatting.'}</p>`;
 }
@@ -603,14 +634,23 @@ window.openChat = async (id, opts) => {
   $('chatTitle').textContent = title;
   $('chatAvatar').outerHTML =
     avatarHtml(title).replace('class="avatar"', 'id="chatAvatar" class="avatar"');
+  if (currentChat) {
+    localStorage.setItem('ir_seen_' + currentChat.id, String(Date.now()));
+    currentChat.unread = 0;
+  }
   if (currentChat && currentChat.type === 'group') {
+    const names = (currentChat.memberProfiles || []).map(u => nameOf(u));
     $('chatStatus').textContent =
-      (currentChat.memberProfiles || []).map(u => nameOf(u)).join(', ');
+      names.length + ' members · ' + names.join(', ') + '  (tap for group info)';
   } else {
     const other = currentChat
       ? (currentChat.memberProfiles || []).find(u => u.id !== me.id) : null;
-    $('chatStatus').textContent = other ? (isOnline(other) ? 'online' : 'offline') : '';
+    $('chatStatus').textContent = other
+      ? (isOnline(other) ? 'online'
+        : (other.last_seen ? 'last seen ' + fmtTime(other.last_seen) : 'offline'))
+      : '';
   }
+  subscribeTyping();
   $('voiceCallBtn').hidden = $('videoCallBtn').hidden = false;
   setShown($('stickers'), false);
   setShown($('attachRow'), false);
@@ -634,7 +674,17 @@ async function loadMessages() {
   const names = {};
   (currentChat.memberProfiles || []).forEach(u => names[u.id] = nameOf(u));
   const parts = [];
+  let lastDay = '';
   for (const m of data || []) {
+    const day = new Date(m.created_at).toDateString();
+    if (day !== lastDay) {
+      lastDay = day;
+      const today = new Date().toDateString();
+      const yest = new Date(Date.now() - 86400000).toDateString();
+      const label = day === today ? 'Today' : day === yest ? 'Yesterday'
+        : new Date(m.created_at).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' });
+      parts.push(`<div class="date-chip">${esc(label)}</div>`);
+    }
     let inner = esc(m.body);
     if (m.kind === 'sticker') inner = `<span style="font-size:44px">${esc(m.body)}</span>`;
     else if (m.kind === 'image' && m.media_path) {
@@ -648,9 +698,10 @@ async function loadMessages() {
                  target="_blank" rel="noopener" style="color:#0b7a6e">Open location</a>`;
     }
     const showName = currentChat && currentChat.type === 'group' && m.sender_id !== me.id;
+    const ticks = m.sender_id === me.id ? '<span class="ticks">✓✓</span>' : '';
     parts.push(`<div class="msg ${m.sender_id === me.id ? 'mine' : ''}">
       ${showName ? `<small>${esc(names[m.sender_id] || '')}</small>` : ''}${inner}
-      <span class="mtime">${fmtTime(m.created_at)}</span></div>`);
+      <span class="mtime">${fmtTime(m.created_at)}${ticks}</span></div>`);
   }
   $('messages').innerHTML = parts.join('');
   $('messages').scrollTop = $('messages').scrollHeight;
@@ -856,3 +907,162 @@ function subscribeRealtime() {
   // presence dots refresh
   setInterval(() => { if (me) refresh(); }, 60000);
 }
+
+
+// ------------------------------------------------------------- typing
+let typingChannel = null, typingTimer = null, lastTypingSent = 0;
+function subscribeTyping() {
+  if (typingChannel) { sb.removeChannel(typingChannel); typingChannel = null; }
+  if (!currentChat) return;
+  const convId = currentChat.id;
+  typingChannel = sb.channel('typing-' + convId, { config: { broadcast: { self: false } } })
+    .on('broadcast', { event: 'typing' }, ({ payload }) => {
+      if (!currentChat || currentChat.id !== convId || payload.from === me.id) return;
+      const prev = $('chatStatus').textContent;
+      $('chatStatus').textContent = (payload.name || 'Someone') + ' is typing…';
+      if (!$('typingBubble')) {
+        const b = document.createElement('div');
+        b.id = 'typingBubble';
+        b.className = 'typing-bubble';
+        b.textContent = '•••';
+        $('messages').appendChild(b);
+        $('messages').scrollTop = $('messages').scrollHeight;
+      }
+      clearTimeout(typingTimer);
+      typingTimer = setTimeout(() => {
+        const b = $('typingBubble'); if (b) b.remove();
+        if (currentChat && currentChat.id === convId) openChatStatusOnly();
+      }, 2500);
+    })
+    .subscribe();
+}
+function openChatStatusOnly() {
+  if (!currentChat) return;
+  if (currentChat.type === 'group') {
+    const names = (currentChat.memberProfiles || []).map(u => nameOf(u));
+    $('chatStatus').textContent = names.length + ' members · ' + names.join(', ') + '  (tap for group info)';
+  } else {
+    const other = (currentChat.memberProfiles || []).find(u => u.id !== me.id);
+    $('chatStatus').textContent = other
+      ? (isOnline(other) ? 'online' : (other.last_seen ? 'last seen ' + fmtTime(other.last_seen) : 'offline')) : '';
+  }
+}
+$('messageText').addEventListener('input', () => {
+  if (!typingChannel || !currentChat) return;
+  const now = Date.now();
+  if (now - lastTypingSent < 1500) return;
+  lastTypingSent = now;
+  typingChannel.send({ type: 'broadcast', event: 'typing',
+    payload: { from: me.id, name: nameOf(me) } }).catch(() => {});
+});
+
+// ------------------------------------------------------------- group info
+function groupIsAdmin(c) {
+  if (!c) return false;
+  if (c.created_by === me.id) return true;
+  const mine = (c.memberProfiles || []).find(u => u.id === me.id);
+  return !!(mine && mine.role === 'admin');
+}
+
+function openGroupInfo() {
+  if (!currentChat || currentChat.type !== 'group') return;
+  renderGroupInfo();
+  $('groupInfo').hidden = false;
+}
+function closeGroupInfo() { $('groupInfo').hidden = true; }
+$('groupInfoBack').onclick = closeGroupInfo;
+document.addEventListener('click', e => {
+  if (e.target.closest('.chat-head-text') || e.target.closest('#chatAvatar')) openGroupInfo();
+});
+
+function renderGroupInfo() {
+  const c = currentChat;
+  if (!c) return;
+  const members = [...(c.memberProfiles || [])].sort((a, b) =>
+    (b.id === c.created_by) - (a.id === c.created_by) ||
+    ((b.role === 'admin') - (a.role === 'admin')) ||
+    nameOf(a).localeCompare(nameOf(b)));
+  const creator = members.find(u => u.id === c.created_by);
+  const admin = groupIsAdmin(c);
+  $('groupAvatar').outerHTML =
+    avatarHtml(chatName(c)).replace('class="avatar"', 'id="groupAvatar" class="avatar call-avatar"');
+  $('groupNameBig').textContent = chatName(c);
+  $('groupMeta').textContent = 'Group · ' + members.length + ' members';
+  $('groupCreated').textContent = creator
+    ? 'Created by ' + nameOf(creator) +
+      (c.created_at ? ' · ' + new Date(c.created_at).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' }) : '')
+    : '';
+  $('groupMembersTitle').textContent = members.length + ' members';
+  $('groupAddRow').style.display = admin ? '' : 'none';
+  $('groupMembersList').innerHTML = members.map(u => {
+    const isCreator = u.id === c.created_by;
+    const isAdm = isCreator || u.role === 'admin';
+    const badges = (isCreator ? '<span class="role-badge creator">Creator</span> ' : '') +
+      (isAdm ? '<span class="role-badge">Admin</span>' : '');
+    const actions = (admin && u.id !== me.id && !isCreator) ? `
+      <span class="actions">
+       <button class="small ghost" onclick="toggleAdmin('${u.id}',${u.role !== 'admin'})">${u.role === 'admin' ? 'Remove admin' : 'Make admin'}</button>
+       <button class="small ghost" onclick="removeMember('${u.id}')">Remove</button>
+      </span>` : '';
+    return `<div class="item">${avatarHtml(nameOf(u), isOnline(u))}
+      <span class="grow"><span class="name">${esc(nameOf(u))}${u.id === me.id ? ' (You)' : ''}</span>
+      <span class="preview" style="display:block">@${esc(u.username || '')} · ${isOnline(u) ? 'Online' : 'Offline'}</span></span>
+      ${badges}${actions}</div>`;
+  }).join('');
+  // add-participant picker (friends not in group)
+  const memberIds = new Set(members.map(u => u.id));
+  const candidates = friends.filter(u => !memberIds.has(u.id));
+  $('groupAddList').innerHTML = candidates.length ? candidates.map(u => `
+    <div class="item">${avatarHtml(nameOf(u), isOnline(u))}
+     <span class="grow"><span class="name">${esc(nameOf(u))}</span>
+     <span class="preview" style="display:block">@${esc(u.username || '')}</span></span>
+     <button class="small primary" onclick="addGroupMember('${u.id}')">Add</button></div>`).join('')
+    : '<p class="empty">All your friends are already in this group.</p>';
+}
+
+$('groupAddRow').onclick = () => {
+  $('groupAddList').hidden = !$('groupAddList').hidden;
+};
+
+function groupInfoFail(e) {
+  $('groupInfoError').textContent =
+    /row-level|policy|role|column/i.test(e.message || '')
+      ? 'Admin setting is not on yet. Run supabase/group-admin.sql once in Supabase, then try again.'
+      : e.message;
+}
+
+window.addGroupMember = async userId => {
+  const { error } = await sb.from('conversation_members')
+    .insert({ conversation_id: currentChat.id, user_id: userId });
+  if (error) return groupInfoFail(error);
+  $('groupInfoError').textContent = '';
+  await refresh();
+  renderGroupInfo();
+};
+window.removeMember = async userId => {
+  if (!confirm('Remove this member from the group?')) return;
+  const { error } = await sb.from('conversation_members').delete()
+    .eq('conversation_id', currentChat.id).eq('user_id', userId);
+  if (error) return groupInfoFail(error);
+  await refresh();
+  renderGroupInfo();
+};
+window.toggleAdmin = async (userId, makeAdmin) => {
+  const { error } = await sb.from('conversation_members')
+    .update({ role: makeAdmin ? 'admin' : 'member' })
+    .eq('conversation_id', currentChat.id).eq('user_id', userId);
+  if (error) return groupInfoFail(error);
+  await refresh();
+  renderGroupInfo();
+};
+$('leaveGroup').onclick = async () => {
+  if (!confirm('Leave this group?')) return;
+  const { error } = await sb.from('conversation_members').delete()
+    .eq('conversation_id', currentChat.id).eq('user_id', me.id);
+  if (error) return groupInfoFail(error);
+  closeGroupInfo();
+  currentChat = null;
+  setShown($('viewChat'), false);
+  await refresh();
+  showTab('Chats');
+};
