@@ -625,26 +625,141 @@ function inviteLink() {
   return SITE + (u ? '?u=' + encodeURIComponent(u) : '');
 }
 window.irInviteLink = inviteLink;
-async function drawQr(canvas, text) {
-  // Lazy-load a small QR library; fallback shows the link text.
-  if (!window.QRCode) {
-    await new Promise((res, rej) => {
-      const sc = document.createElement('script');
-      sc.src = 'https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js';
-      sc.onload = res; sc.onerror = rej;
-      document.head.appendChild(sc);
-    }).catch(() => {});
+// Self-contained QR encoder (byte mode, EC level M, versions 1-6).
+// No CDN: the old lazy-loaded library failed in the Android WebView.
+const QR_M = [null,
+ {data:16, ec:10, blocks:1, align:[], rem:0},
+ {data:28, ec:16, blocks:1, align:[6,18], rem:7},
+ {data:44, ec:26, blocks:1, align:[6,22], rem:7},
+ {data:64, ec:18, blocks:2, align:[6,26], rem:7},
+ {data:86, ec:24, blocks:2, align:[6,30], rem:7},
+ {data:108, ec:16, blocks:4, align:[6,34], rem:7}];
+const GF_EXP = new Array(512), GF_LOG = new Array(256);
+(() => { let x = 1; for (let i = 0; i < 255; i++) { GF_EXP[i] = x; GF_LOG[x] = i; x <<= 1; if (x & 0x100) x ^= 0x11d; } for (let i = 255; i < 512; i++) GF_EXP[i] = GF_EXP[i - 255]; })();
+const gfMul = (a, b) => a && b ? GF_EXP[GF_LOG[a] + GF_LOG[b]] : 0;
+function rsDivisor(deg) {
+  let poly = [1];
+  for (let i = 0; i < deg; i++) {
+    const next = new Array(poly.length + 1).fill(0);
+    for (let j = 0; j < poly.length; j++) {
+      next[j] ^= gfMul(poly[j], GF_EXP[i]);
+      next[j + 1] ^= poly[j];
+    }
+    poly = next;
   }
-  if (window.QRCode && window.QRCode.toCanvas) {
-    await window.QRCode.toCanvas(canvas, text, { width: 240, margin: 2 });
+  return poly; // coefficients low->high, leading 1 last
+}
+function rsRemainder(data, div) {
+  const res = new Array(div.length - 1).fill(0);
+  for (const b of data) {
+    const factor = b ^ res.shift(); res.push(0);
+    for (let i = 0; i < res.length; i++) res[i] ^= gfMul(div[div.length - 2 - i], factor);
+  }
+  return res;
+}
+function qrModules(text) {
+  const bytes = [...new TextEncoder().encode(text)];
+  let ver = 0;
+  for (let v = 1; v <= 6; v++) if (bytes.length + 2 <= QR_M[v].data) { ver = v; break; }
+  if (!ver) throw new Error('Link too long for QR');
+  const spec = QR_M[ver], size = ver * 4 + 17;
+  // bitstream: mode 0100, length 8 bits (v<=9), data, terminator, pad
+  const bits = [];
+  const push = (val, n) => { for (let i = n - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+  push(0b0100, 4); push(bytes.length, 8);
+  bytes.forEach(b => push(b, 8));
+  const cap = spec.data * 8;
+  push(0, Math.min(4, cap - bits.length));
+  while (bits.length % 8) bits.push(0);
+  const data = [];
+  for (let i = 0; i < bits.length; i += 8) data.push(parseInt(bits.slice(i, i + 8).join(''), 2));
+  for (let pad = 0xec; data.length < spec.data; pad ^= 0xec ^ 0x11) data.push(pad);
+  // blocks + EC + interleave
+  const per = spec.data / spec.blocks, div = rsDivisor(spec.ec);
+  const blocks = [], ecs = [];
+  for (let i = 0; i < spec.blocks; i++) {
+    const blk = data.slice(i * per, (i + 1) * per);
+    blocks.push(blk); ecs.push(rsRemainder(blk, div));
+  }
+  const codewords = [];
+  for (let i = 0; i < per; i++) blocks.forEach(b => codewords.push(b[i]));
+  for (let i = 0; i < spec.ec; i++) ecs.forEach(e => codewords.push(e[i]));
+  const allBits = [];
+  codewords.forEach(c => push2(allBits, c));
+  function push2(arr, val) { for (let i = 7; i >= 0; i--) arr.push((val >>> i) & 1); }
+  for (let i = 0; i < spec.rem; i++) allBits.push(0);
+  // matrix
+  const m = Array.from({ length: size }, () => new Array(size).fill(null));
+  const set = (x, y, v) => { if (x >= 0 && x < size && y >= 0 && y < size) m[y][x] = v; };
+  const finder = (cx, cy) => {
+    for (let dy = -4; dy <= 3; dy++) for (let dx = -4; dx <= 3; dx++) {
+      const d = Math.max(Math.abs(dx), Math.abs(dy));
+      set(cx + dx, cy + dy, d !== 2 && d !== 4 ? 1 : 0);
+    }
+  };
+  finder(3, 3); finder(size - 4, 3); finder(3, size - 4);
+  for (let i = 0; i < size; i++) {
+    if (m[6][i] === null) m[6][i] = i % 2 === 0 ? 1 : 0;
+    if (m[i][6] === null) m[i][6] = i % 2 === 0 ? 1 : 0;
+  }
+  for (const cy of spec.align) for (const cx of spec.align) {
+    if (m[cy][cx] !== null) continue;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++)
+      set(cx + dx, cy + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1 ? 1 : 0);
+  }
+  // reserve format areas
+  for (let i = 0; i < 9; i++) { if (m[8][i] === null) m[8][i] = 0; if (m[i][8] === null) m[i][8] = 0; }
+  for (let i = 0; i < 8; i++) { m[8][size - 1 - i] = 0; m[size - 1 - i][8] = 0; }
+  m[size - 8][8] = 1; // dark module
+  // data zigzag, mask 0: (r+c) even flips
+  let bitIdx = 0, upward = true;
+  for (let col = size - 1; col > 0; col -= 2) {
+    if (col === 6) col = 5;
+    for (let i = 0; i < size; i++) {
+      const row = upward ? size - 1 - i : i;
+      for (const x of [col, col - 1]) {
+        if (m[row][x] !== null) continue;
+        let bit = bitIdx < allBits.length ? allBits[bitIdx++] : 0;
+        if ((row + x) % 2 === 0) bit ^= 1;
+        m[row][x] = bit;
+      }
+    }
+    upward = !upward;
+  }
+  // format info: EC M = 00, mask 0 -> data 00000, BCH(15,5) gen 0x537, xor 0x5412
+  let fmtData = 0b00000, rem = fmtData;
+  for (let i = 0; i < 10; i++) rem = (rem << 1) ^ (((rem >>> 9) & 1) ? 0x537 : 0);
+  const fmt = ((fmtData << 10) | (rem & 0x3ff)) ^ 0x5412;
+  const fbit = i => (fmt >>> i) & 1;
+  for (let i = 0; i <= 5; i++) m[8][i] = fbit(i);
+  m[8][7] = fbit(6); m[8][8] = fbit(7); m[7][8] = fbit(8);
+  for (let i = 9; i < 15; i++) m[14 - i][8] = fbit(i);
+  for (let i = 0; i < 8; i++) m[size - 1 - i][8] = fbit(i);
+  for (let i = 8; i < 15; i++) m[8][size - 15 + i] = fbit(i);
+  m[size - 8][8] = 1;
+  return m;
+}
+window.irQrModules = qrModules;
+function drawQr(canvas, text) {
+  try {
+    const m = qrModules(text), n = m.length, quiet = 4;
+    const scale = Math.max(2, Math.floor(264 / (n + quiet * 2)));
+    const px = (n + quiet * 2) * scale;
+    canvas.width = px; canvas.height = px;
+    canvas.style.width = '240px'; canvas.style.height = '240px';
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, px, px);
+    ctx.fillStyle = '#111b21';
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++)
+      if (m[y][x]) ctx.fillRect((x + quiet) * scale, (y + quiet) * scale, scale, scale);
     return true;
+  } catch (e) {
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#111'; ctx.font = '13px sans-serif';
+    ctx.fillText('QR failed. Use the link below.', 30, 120);
+    return false;
   }
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 240, 240);
-  ctx.fillStyle = '#111'; ctx.font = '13px sans-serif';
-  ctx.fillText('QR could not load.', 55, 110);
-  ctx.fillText('Use the link below.', 55, 132);
-  return false;
 }
 window.openProfileShare = async () => {
   const link = inviteLink();
@@ -673,6 +788,7 @@ window.openProfileShare = async () => {
       <p class="note" id="scanMsg">Point the camera at an IR Call QR code.</p>
       <label>Or paste a profile link<input id="scanPaste" placeholder="https://…/?u=username"></label>
       <button id="scanPasteBtn" class="primary wide" type="button">Open profile</button>
+      <label>Or choose a QR photo<input id="scanFile" type="file" accept="image/*"></label>
     </div>
     <button id="shareClose" class="ghost wide" type="button">Close</button>
    </div>`);
@@ -689,6 +805,16 @@ window.openProfileShare = async () => {
   $('shareTabCode').onclick = () => switchShareTab(true);
   $('shareTabScan').onclick = () => switchShareTab(false);
   $('scanPasteBtn').onclick = () => handleProfileLink($('scanPaste').value);
+  $('scanFile').onchange = async () => {
+    const f = $('scanFile').files[0]; if (!f) return;
+    if (!('BarcodeDetector' in window)) { $('scanMsg').textContent = 'This browser cannot read QR photos. Paste the profile link instead.'; return; }
+    try {
+      const bmp = await createImageBitmap(f);
+      const codes = await new BarcodeDetector({ formats: ['qr_code'] }).detect(bmp);
+      if (codes.length) handleProfileLink(codes[0].rawValue);
+      else $('scanMsg').textContent = 'No QR code found in that photo. Try a clearer photo or paste the link.';
+    } catch { $('scanMsg').textContent = 'Could not read that photo. Paste the profile link instead.'; }
+  };
   function switchShareTab(code) {
     $('sharePane').hidden = !code;
     $('scanPane').hidden = code;
@@ -699,22 +825,36 @@ window.openProfileShare = async () => {
 };
 let scanStream = null, scanInt = null;
 async function startScan() {
+  const msg = $('scanMsg');
   if (!('BarcodeDetector' in window)) {
-    $('scanMsg').textContent = 'Camera scan is not supported in this browser. Paste the profile link below instead.';
+    msg.textContent = 'Camera scan is not supported in this browser. Paste the profile link or choose a QR photo below.';
+    return;
+  }
+  try {
+    const formats = BarcodeDetector.getSupportedFormats
+      ? await BarcodeDetector.getSupportedFormats() : ['qr_code'];
+    if (!formats.includes('qr_code')) throw new Error('no qr');
+  } catch {
+    msg.textContent = 'Camera QR scan is not supported here. Paste the profile link or choose a QR photo below.';
     return;
   }
   try {
     scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-    $('scanVideo').srcObject = scanStream;
+    const video = $('scanVideo');
+    video.srcObject = scanStream;
+    await video.play().catch(() => {});
     const detector = new BarcodeDetector({ formats: ['qr_code'] });
+    let busy = false;
     scanInt = setInterval(async () => {
+      if (busy || video.readyState < 2) return;
+      busy = true;
       try {
-        const codes = await detector.detect($('scanVideo'));
-        if (codes.length) { stopScan(); handleProfileLink(codes[0].rawValue); }
-      } catch {}
-    }, 600);
+        const codes = await detector.detect(video);
+        if (codes.length && codes[0].rawValue) { stopScan(); handleProfileLink(codes[0].rawValue); }
+      } catch {} finally { busy = false; }
+    }, 500);
   } catch {
-    $('scanMsg').textContent = 'Camera not allowed. Paste the profile link below instead.';
+    msg.textContent = 'Camera not allowed. Paste the profile link or choose a QR photo below.';
   }
 }
 function stopScan() {
@@ -723,7 +863,8 @@ function stopScan() {
   scanStream = null;
 }
 async function handleProfileLink(text) {
-  const m = String(text || '').match(/[?&]u=([^&\s]+)/) || String(text || '').match(/^@?([\w.]+)$/);
+  const raw = String(text || '').trim();
+  const m = raw.match(/[?&]u=([^&#\s]+)/) || raw.match(/^@?([\w.]+)\/?$/);
   if (!m) { alert('That is not an IR Call profile link.'); return; }
   const username = decodeURIComponent(m[1]).toLowerCase();
   if (me() && username === me().username) { alert('This is your own profile.'); return; }
