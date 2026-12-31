@@ -46,7 +46,7 @@
       <option value="968">Oman +968</option>
       <option value="973">Bahrain +973</option>
      </select>
-     <input id="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="01XXXXXXXXX">
+     <input id="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="Your phone number">
     </div>
     <label>Your name<input id="phoneName" autocomplete="name" placeholder="Your name (new account)"></label>
     <label>Password<input id="phonePassword" type="password" autocomplete="current-password" placeholder="At least 6 characters"></label>
@@ -255,7 +255,7 @@
 <script src="app.js"></script>
 <script src="calls.js"></script>
 <script>
-if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
+if('serviceWorker' in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!swReloaded){swReloaded=true;location.reload();}});window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{});});}
 </script>
 </body>
 </html>
