@@ -47,7 +47,7 @@ function buildAttach() {
     <button type="button" data-t="location"><span class="ir-ic" data-ic="location"></span><span>Location</span></button>
     <button type="button" data-t="live"><span class="ir-ic" data-ic="satellite"></span><span>Live location</span></button>
     <button type="button" data-t="voicechat"><span class="ir-ic" data-ic="mic"></span><span>Voice chat</span></button>
-    <button type="button" data-t="avatar">🧑‍<span class="ir-ic" data-ic="appearance"></span><span>Avatar</span></button>
+    <button type="button" data-t="avatar"><span class="ir-ic" data-ic="appearance"></span><span>Avatar</span></button>
    </div>
    <div class="attach-toggles">
     <button type="button" id="hdToggle" class="chip">HD quality: Off</button>
@@ -565,36 +565,51 @@ async function startRecording(locked) {
     showRecording();
   } catch { alert('Microphone not allowed.'); }
 }
+const recDots = () => '<span class="rec-dots">' + Array.from({length:28},(_,i)=>`<i style="animation-delay:${(i%7)*0.12}s"></i>`).join('') + '</span>';
+const voBtnHtml = () => `<button type="button" id="recVo" class="rec-vo ${viewOnceNext?'on':''}" aria-label="View once" title="View once">1</button>`;
+function bindVoBtn() { const b=$('recVo'); if(b) b.onclick=()=>{ viewOnceNext=!viewOnceNext; b.classList.toggle('on',viewOnceNext); }; }
 function showRecording() {
-  const bar = voiceBar(`<span class="rec-dot"></span><span id="recTime">0:00</span>
-    <span class="grow muted">${rec.locked ? 'Locked — tap pause or stop' : 'Slide up to lock · slide left to cancel'}</span>
-    <button type="button" class="small ghost" id="recPause">⏸ Pause</button>
-    <button type="button" class="small danger" id="recCancel"><span class="ir-ic" data-ic="trash"></span></button>
-    <button type="button" class="small primary" id="recStop">⏹ Stop</button>`);
-  rec.timer = setInterval(() => {
-    const el = $('recTime'); if (!el || !rec) return;
-    const s = Math.floor((Date.now() - rec.started - rec.pausedAt) / 1000);
-    el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-  }, 250);
-  $('recPause').onclick = () => {
-    if (rec.mr.state === 'recording') { rec.mr.pause(); rec.pauseStart = Date.now(); $('recPause').textContent = '▶ Resume'; }
-    else if (rec.mr.state === 'paused') { rec.mr.resume(); rec.pausedAt += Date.now() - rec.pauseStart; $('recPause').textContent = '⏸ Pause'; }
+  const bar = voiceBar(`<div class="rec-top"><span id="recTime">0:00</span>${recDots()}${voBtnHtml()}</div>
+    <div class="rec-bottom">
+     <button type="button" class="rec-trash" id="recCancel" aria-label="Delete recording"><svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor"><path d="M6 7h12l-1 13a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1L6 7zm3-4h6l1 2h4v2H4V5h4l1-2z"/></svg></button>
+     <button type="button" class="rec-pause-pill" id="recPause"><span class="rec-pause-ic">❚❚</span> Pause</button>
+     <button type="button" class="rec-send" id="recStop" aria-label="Send voice message"><svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor"><path d="M3 20v-6l8-2-8-2V4l19 8-19 8z"/></svg></button>
+    </div>
+    <div class="rec-hint">${rec.locked ? 'Locked' : 'Slide up to lock · slide left to cancel'}</div>`);
+  bindVoBtn();
+  const upd=()=>{ const el=$('recTime'); if(!el||!rec) return;
+    const s=Math.floor((Date.now()-rec.started-rec.pausedAt)/1000);
+    el.textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
+  upd(); rec.timer=setInterval(upd,250);
+  $('recPause').onclick=()=>{
+    if(rec.mr.state==='recording'){ rec.mr.pause(); rec.pauseStart=Date.now(); $('recPause').innerHTML='<span class="rec-pause-ic">▶</span> Resume'; bar.classList.add('paused'); }
+    else if(rec.mr.state==='paused'){ rec.mr.resume(); rec.pausedAt+=Date.now()-rec.pauseStart; $('recPause').innerHTML='<span class="rec-pause-ic">❚❚</span> Pause'; bar.classList.remove('paused'); }
   };
-  $('recCancel').onclick = cancelRecording;
-  $('recStop').onclick = () => { clearInterval(rec.timer); rec.mr.stop(); };
+  $('recCancel').onclick=cancelRecording;
+  $('recStop').onclick=()=>{ rec.autoSend=true; clearInterval(rec.timer); rec.mr.stop(); };
 }
 function showPreview() {
   if (!rec || !rec.blob) return;
+  if (rec.autoSend) { const {blob,ext}=rec; rec=null; const b=$('voiceRecBar'); if(b)b.hidden=true;
+    uploadAndSend(blob,ext,'voice',(viewOnceNext?'<span class="ir-ic" data-ic="eye"></span>1|':'')+'Voice message').then(()=>{viewOnceNext=false;}).catch(e=>alert(e.message)); return; }
   const url = URL.createObjectURL(rec.blob);
-  const bar = voiceBar(`<audio controls src="${url}" style="flex:1"></audio>
-    <button type="button" class="small ghost" id="recDiscard"><span class="ir-ic" data-ic="trash"></span> Delete</button>
-    <button type="button" class="small primary" id="recSend">Send ➤</button>`);
-  $('recDiscard').onclick = () => { rec = null; bar.hidden = true; };
-  $('recSend').onclick = async () => {
-    const { blob, ext } = rec; rec = null; bar.hidden = true;
-    try { await uploadAndSend(blob, ext, 'voice', (viewOnceNext ? '<span class="ir-ic" data-ic="eye"></span>1|' : '') + 'Voice message'); viewOnceNext = false; }
-    catch (e) { alert(e.message); }
-  };
+  const secs = Math.max(1, Math.round((Date.now()-rec.started-rec.pausedAt)/1000));
+  const bar = voiceBar(`<audio id="recAudio" src="${url}"></audio>
+    <div class="rec-top"><button type="button" class="rec-play" id="recPlay" aria-label="Play">▶</button><span id="recTime">0:${String(secs%60).padStart(2,'0')}</span>${recDots()}${voBtnHtml()}</div>
+    <div class="rec-bottom">
+     <button type="button" class="rec-trash" id="recDiscard" aria-label="Delete recording"><svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor"><path d="M6 7h12l-1 13a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1L6 7zm3-4h6l1 2h4v2H4V5h4l1-2z"/></svg></button>
+     <button type="button" class="rec-pause-pill" id="recPause"><span class="rec-pause-ic">❚❚</span> Pause</button>
+     <button type="button" class="rec-send" id="recSend" aria-label="Send voice message"><svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor"><path d="M3 20v-6l8-2-8-2V4l19 8-19 8z"/></svg></button>
+    </div>`);
+  bindVoBtn();
+  const au=$('recAudio');
+  $('recPlay').onclick=()=>{ if(au.paused){au.play();$('recPlay').textContent='❚❚';}else{au.pause();$('recPlay').textContent='▶';} };
+  au.onended=()=>{ $('recPlay').textContent='▶'; };
+  $('recPause').onclick=()=>{ au.pause(); $('recPlay').textContent='▶'; };
+  $('recDiscard').onclick=()=>{ rec=null; bar.hidden=true; };
+  $('recSend').onclick=async()=>{ const {blob,ext}=rec; rec=null; bar.hidden=true;
+    try{ await uploadAndSend(blob,ext,'voice',(viewOnceNext?'<span class="ir-ic" data-ic="eye"></span>1|':'')+'Voice message'); viewOnceNext=false; }
+    catch(e){ alert(e.message); } };
 }
 function cancelRecording() {
   if (!rec) return;
@@ -729,10 +744,84 @@ window.irExtraSignal = async s => {
 };
 
 // ------------------------------------------------------------ init
+
+// ------------------------------------------------------------ emoji panel
+const EMOJI_CATS = [
+ ['Smileys & People','😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😗 😙 😚 😋 😛 😝 😜 🤪 🤨 🧐 🤓 😎 🥸 🤩 🥳 😏 😒 😞 😔 😟 😕 🙁 ☹️ 😣 😖 😫 😩 🥺 😢 😭 😤 😠 😡 🤬 🤯 😳 🥵 🥶 😱 😨 😰 😥 😓 🤗 🤔 🤭 🤫 🤥 😶 😐 😑 😬 🙄 😯 😦 😧 😮 😲 🥱 😴 🤤 😪 😵 🤐 🥴 🤢 🤮 🤧 😷 🤒 🤕 🤑 🤠 😈 👿 👹 👺 🤡 💩 👻 💀 ☠️ 👽 👾 🤖 🎃 😺 😸 😹 😻 😼 😽 🙀 😿 😾 👋 🤚 🖐️ ✋ 🖖 👌 🤌 🤏 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 🖕 👇 ☝️ 👍 👎 ✊ 👊 🤛 🤜 👏 🙌 👐 🤲 🤝 🙏 ✍️ 💅 🤳 💪 🦾 🦿 🦵 🦶 👂 🦻 👃 🧠 🫀 🫁 🦷 🦴 👀 👁️ 👅 👄 💋 🩸'],
+ ['Animals & Nature','🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🙈 🙉 🙊 🐒 🐔 🐧 🐦 🐤 🐣 🦆 🦅 🦉 🦇 🐺 🐗 🐴 🦄 🐝 🪱 🐛 🦋 🐌 🐞 🐜 🪰 🪲 🪳 🦟 🦗 🕷️ 🦂 🐢 🐍 🦎 🦖 🦕 🐙 🦑 🦐 🦞 🦀 🐡 🐠 🐟 🐬 🐳 🐋 🦈 🐊 🐅 🐆 🦓 🦍 🦧 🐘 🦛 🦏 🐪 🐫 🦒 🦘 🐃 🐂 🐄 🐎 🐖 🐏 🐑 🦙 🐐 🦌 🐕 🐩 🦮 🐕‍🦺 🐈 🐈‍⬛ 🪶 🐓 🦃 🦤 🦚 🦜 🦢 🦩 🕊️ 🐇 🦝 🦨 🦡 🦫 🦦 🦥 🐁 🐀 🐿️ 🦔 🌵 🎄 🌲 🌳 🌴 🪵 🌱 🌿 ☘️ 🍀 🎍 🪴 🎋 🍃 🍂 🍁 🍄 🐚 🪨 🌾 💐 🌷 🌹 🥀 🌺 🌸 🌼 🌻 🌞 🌝 🌛 🌜 🌚 🌕 🌖 🌗 🌘 🌑 🌒 🌓 🌔 🌙 🌎 🌍 🌏 🪐 💫 ⭐ 🌟 ✨ ⚡ ☄️ 💥 🔥 🌪️ 🌈 ☀️ 🌤️ ⛅ 🌥️ ☁️ 🌦️ 🌧️ ⛈️ 🌩️ 🌨️ ❄️ ☃️ ⛄ 🌬️ 💨 💧 💦 ☔ ☂️ 🌊 🌫️'],
+ ['Food & Drink','🍏 🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🫐 🍈 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🍆 🥑 🥦 🥬 🥒 🌶️ 🫑 🌽 🥕 🫒 🧄 🧅 🥔 🍠 🥐 🥯 🍞 🥖 🥨 🧀 🥚 🍳 🧈 🥞 🧇 🥓 🥩 🍗 🍖 🦴 🌭 🍔 🍟 🍕 🫓 🥪 🥙 🧆 🌮 🌯 🫔 🥗 🥘 🫕 🥫 🍝 🍜 🍲 🍛 🍣 🍱 🥟 🦪 🍤 🍙 🍚 🍘 🍥 🥠 🥮 🍢 🍡 🍧 🍨 🍦 🥧 🧁 🍰 🎂 🍮 🍭 🍬 🍫 🍿 🍩 🍪 🌰 🥜 🍯 🥛 🍼 ☕ 🍵 🧃 🥤 🧋 🍶 🍺 🍻 🥂 🍷 🥃 🍸 🍹 🧉 🍾 🧊 🥄 🍴 🍽️ 🥣 🥡 🥢 🧂'],
+ ['Activities','⚽ 🏀 🏈 ⚾ 🥎 🎾 🏐 🏉 🥏 🎱 🪀 🏓 🏸 🏒 🏑 🥍 🏏 🪃 🥅 ⛳ 🪁 🏹 🎣 🤿 🥊 🥋 🎽 🛹 🛼 🛷 ⛸️ 🥌 🎿 ⛷️ 🏂 🪂 🏋️ 🤼 🤸 ⛹️ 🤺 🤾 🏌️ 🏇 🧘 🏄 🏊 🤽 🚣 🧗 🚵 🚴 🏆 🥇 🥈 🥉 🏅 🎖️ 🏵️ 🎗️ 🎫 🎟️ 🎭 🎨 🎬 🎤 🎧 🎼 🎹 🥁 🪘 🎷 🎺 🪗 🎸 🪕 🎻 🎲 ♟️ 🎯 🎳 🎮 🎰 🧩'],
+ ['Travel & Places','🚗 🚕 🚙 🚌 🚎 🏎️ 🚓 🚑 🚒 🚐 🛻 🚚 🚛 🚜 🦽 🦼 🛴 🚲 🛵 🏍️ 🛺 🚨 🚔 🚍 🚘 🚖 🚡 🚠 🚟 🚃 🚋 🚞 🚝 🚄 🚅 🚈 🚂 🚆 🚇 🚊 🚉 ✈️ 🛫 🛬 🛩️ 💺 🛰️ 🚀 🛸 🚁 🛶 ⛵ 🚤 🛥️ 🛳️ ⛴️ 🚢 ⚓ 🪝 ⛽ 🚧 🚦 🚥 🗺️ 🗿 🗽 🗼 🏰 🏯 🏟️ 🎡 🎢 🎠 ⛲ ⛱️ 🏖️ 🏝️ 🏜️ 🌋 ⛰️ 🏔️ 🗻 🏕️ ⛺ 🏠 🏡 🏘️ 🏚️ 🏗️ 🏭 🏢 🏬 🏣 🏤 🏥 🏦 🏨 🏪 🏫 🏩 💒 🏛️ ⛪ 🕌 🕍 🛕 🕋 ⛩️ 🛤️ 🛣️ 🗾 🎑 🏞️ 🌅 🌄 🌠 🎇 🎆 🌇 🌆 🏙️ 🌃 🌌 🌉 🌁'],
+ ['Objects','⌚ 📱 📲 💻 ⌨️ 🖥️ 🖨️ 🖱️ 🖲️ 🕹️ 🗜️ 💽 💾 💿 📀 📼 📷 📸 📹 🎥 📽️ 🎞️ 📞 ☎️ 📟 📠 📺 📻 🎙️ 🎚️ 🎛️ 🧭 ⏱️ ⏲️ ⏰ 🕰️ ⌛ ⏳ 📡 🔋 🔌 💡 🔦 🕯️ 🪔 🧯 🛢️ 💸 💵 💴 💶 💷 🪙 💰 💳 💎 ⚖️ 🪜 🧰 🔧 🔨 ⚒️ 🛠️ ⛏️ 🔩 ⚙️ 🧱 ⛓️ 🧲 🔫 💣 🧨 🪓 🔪 🗡️ ⚔️ 🛡️ 🚬 ⚰️ 🪦 ⚱️ 🏺 🔮 📿 🧿 💈 ⚗️ 🔭 🔬 🕳️ 🩹 🩺 💊 💉 🩸 🧬 🦠 🧫 🧪 🌡️ 🧹 🪠 🧺 🧻 🚽 🚰 🚿 🛁 🛀 🧼 🪥 🪒 🧽 🪣 🧴 🛎️ 🔑 🗝️ 🚪 🪑 🛏️ 🛋️ 🪞 🪟 🧳 🛍️ 🛒 🎁 🎈 🎏 🎀 🪄 🪅 🎊 🎉 🎎 🏮 🎐 🧧 ✉️ 📩 📨 📧 💌 📥 📤 📦 🏷️ 📪 📫 📬 📭 📮 📯 📜 📃 📄 📑 🧾 📊 📈 📉 🗒️ 🗓️ 📆 📅 🗑️ 📇 🗃️ 🗳️ 🗄️ 📋 📁 📂 🗂️ 🗞️ 📰 📓 📔 📒 📕 📗 📘 📙 📚 📖 🔖 🧷 🔗 📎 🖇️ 📐 📏 🧮 📌 📍 ✂️ 🖊️ 🖋️ ✒️ 🖌️ 🖍️ 📝 ✏️ 🔍 🔎 🔏 🔐 🔒 🔓'],
+ ['Symbols','❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 💟 ☮️ ✝️ ☪️ 🕉️ ☸️ ✡️ 🔯 🕎 ☯️ ☦️ 🛐 ⛎ ♈ ♉ ♊ ♋ ♌ ♍ ♎ ♏ ♐ ♑ ♒ ♓ 🆔 ⚛️ 🉑 ☢️ ☣️ 📴 📳 🈶 🈚 🈸 🈺 🈷️ ✴️ 🆚 💮 🉐 ㊙️ ㊗️ 🈴 🈵 🈹 🈲 🅰️ 🅱️ 🆎 🆑 🅾️ 🆘 ❌ ⭕ 🛑 ⛔ 📛 🚫 💯 💢 ♨️ 🚷 🚯 🚳 🚱 🔞 📵 🚭 ❗ ❕ ❓ ❔ ‼️ ⁉️ 🔅 🔆 〽️ ⚠️ 🚸 🔱 ⚜️ 🔰 ♻️ ✅ 🈯 💹 ❇️ ✳️ ❎ 🌐 💠 Ⓜ️ 🌀 💤 🏧 🚾 ♿ 🅿️ 🛗 🈳 🈂️ 🛂 🛃 🛄 🛅 🚹 🚺 🚼 🚻 🚮 🎦 📶 🈁 🔣 ℹ️ 🔤 🔡 🔠 🆖 🆗 🆙 🆒 🆕 🆓 0️⃣ 1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣ 6️⃣ 7️⃣ 8️⃣ 9️⃣ 🔟 🔢 #️⃣ *️⃣ ⏏️ ▶️ ⏸️ ⏯️ ⏹️ ⏺️ ⏭️ ⏮️ ⏩ ⏪ ⏫ ⏬ ◀️ 🔼 🔽 ➡️ ⬅️ ⬆️ ⬇️ ↗️ ↘️ ↙️ ↖️ ↕️ ↔️ ↪️ ↩️ ⤴️ ⤵️ 🔀 🔁 🔂 🔄 🔃 🎵 🎶 ➕ ➖ ➗ ✖️ ♾️ 💲 💱 ™️ ©️ ®️ 👁️‍🗨️ 🔚 🔙 🔛 🔝 🔜 〰️ ➰ ➿ ✔️ ☑️ 🔘 🔴 🟠 🟡 🟢 🔵 🟣 ⚫ ⚪ 🟤 🔺 🔻 🔸 🔹 🔶 🔷 🔳 🔲 ▪️ ▫️ ◾ ◽ ◼️ ◻️ 🟥 🟧 🟨 🟩 🟦 🟪 ⬛ ⬜ 🟫'],
+ ['Flags','🏁 🚩 🎌 🏴 🏳️ 🏳️‍🌈 🏳️‍⚧️ 🏴‍☠️ 🇧🇩 🇮🇳 🇵🇰 🇮🇹 🇬🇧 🇺🇸 🇨🇦 🇦🇺 🇩🇪 🇫🇷 🇪🇸 🇵🇹 🇳🇱 🇧🇪 🇨🇭 🇦🇹 🇸🇪 🇳🇴 🇩🇰 🇫🇮 🇮🇪 🇬🇷 🇹🇷 🇸🇦 🇦🇪 🇶🇦 🇰🇼 🇴🇲 🇧🇭 🇯🇴 🇱🇧 🇪🇬 🇲🇦 🇩🇿 🇹🇳 🇱🇾 🇸🇩 🇪🇹 🇰🇪 🇳🇬 🇬🇭 🇿🇦 🇨🇳 🇯🇵 🇰🇷 🇮🇩 🇲🇾 🇸🇬 🇹🇭 🇻🇳 🇵🇭 🇲🇲 🇳🇵 🇱🇰 🇦🇫 🇮🇷 🇮🇶 🇾🇪 🇸🇾 🇵🇸 🇮🇱 🇷🇺 🇺🇦 🇵🇱 🇨🇿 🇸🇰 🇭🇺 🇷🇴 🇧🇬 🇭🇷 🇷🇸 🇧🇦 🇦🇱 🇲🇽 🇧🇷 🇦🇷 🇨🇱 🇵🇪 🇨🇴 🇻🇪 🇳🇿']
+];
+function emojiRecents(){ try{return JSON.parse(localStorage.getItem('ir_emoji_recents')||'[]');}catch{return[];} }
+function buildEmojiPanel(){
+  const p=$('emojiPanel'); if(!p||p.dataset.built) return; p.dataset.built='1';
+  p.innerHTML=`<div class="ep-search"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="epSearch" placeholder="Search emoji"></div>
+   <div class="ep-tabs"><button type="button" data-ep="emoji" class="sel" aria-label="Emoji">😊</button><button type="button" data-ep="gif">GIF</button><button type="button" data-ep="sticker" aria-label="Stickers">▦</button><span class="grow"></span><button type="button" id="epClose" aria-label="Close">⌫</button></div>
+   <div class="ep-body" id="epBody"></div>
+   <div class="ep-cats">${['🕘','😊','🐶','🍔','⚽','🚗','💡','❤️','🏁'].map((c,i)=>`<button type="button" data-cat="${i}">${c}</button>`).join('')}</div>`;
+  const body=$('epBody');
+  const renderEmoji=(q)=>{
+    const rec=emojiRecents();
+    let html='';
+    if(!q && rec.length) html+=`<div class="ep-head" id="ep-cat-0">Recents</div><div class="ep-grid">${rec.map(e=>`<button type="button" data-em="${e}">${e}</button>`).join('')}</div>`;
+    EMOJI_CATS.forEach(([name,list],i)=>{
+      const items=list.split(' ').filter(e=>e && (!q || name.toLowerCase().includes(q)));
+      if(q && !name.toLowerCase().includes(q)) return;
+      html+=`<div class="ep-head" id="ep-cat-${i+1}">${name}</div><div class="ep-grid">${items.map(e=>`<button type="button" data-em="${e}">${e}</button>`).join('')}</div>`;
+    });
+    body.innerHTML=html||'<p class="empty">No emoji found.</p>';
+    body.querySelectorAll('[data-em]').forEach(b=>b.onclick=()=>{
+      const inp=$('messageText'); inp.value+=b.dataset.em;
+      inp.dispatchEvent(new Event('input',{bubbles:true}));
+      let r=emojiRecents().filter(x=>x!==b.dataset.em); r.unshift(b.dataset.em);
+      localStorage.setItem('ir_emoji_recents',JSON.stringify(r.slice(0,24)));
+    });
+  };
+  renderEmoji('');
+  $('epSearch').addEventListener('input',e=>renderEmoji(e.target.value.trim().toLowerCase()));
+  p.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{
+    const el=document.getElementById('ep-cat-'+b.dataset.cat);
+    if(el) body.scrollTop=el.offsetTop-body.offsetTop;
+  });
+  $('epClose').onclick=()=>{ p.hidden=true; };
+  p.querySelectorAll('[data-ep]').forEach(b=>b.onclick=()=>{
+    p.querySelectorAll('[data-ep]').forEach(x=>x.classList.toggle('sel',x===b));
+    if(b.dataset.ep==='emoji'){ renderEmoji($('epSearch').value.trim().toLowerCase()); }
+    else if(b.dataset.ep==='gif'){
+      body.innerHTML=`<div class="ep-head">GIF</div><div class="gif-grid">${GIFS.map(g=>`<button type="button" class="gif-cell" data-g="${g}">${g}</button>`).join('')}</div>`;
+      body.querySelectorAll('[data-g]').forEach(x=>x.onclick=async()=>{ p.hidden=true;
+        await window.sendMessage('text','<span class="ir-ic" data-ic="gif"></span>GIF|'+x.dataset.g).catch(e=>alert(e.message)); });
+    } else {
+      body.innerHTML=Object.entries(PACKS).map(([name,list])=>`<div class="ep-head">${name}</div><div class="ep-grid ep-stickers">${list.map(s=>`<button type="button" data-st="${s}">${s}</button>`).join('')}</div>`).join('');
+      body.querySelectorAll('[data-st]').forEach(x=>x.onclick=async()=>{ p.hidden=true;
+        await window.sendMessage('sticker',x.dataset.st).catch(e=>alert(e.message)); });
+    }
+  });
+}
+function bindInputBar(){
+  buildEmojiPanel();
+  const inp=$('messageText'), mic=$('voiceMsgBtn'), send=$('sendMsg');
+  const toggle=()=>{ const has=!!inp.value.trim(); send.hidden=!has; mic.hidden=has; };
+  inp.addEventListener('input',toggle); toggle();
+  const eb=$('emojiBtn');
+  if(eb) eb.onclick=()=>{ const p=$('emojiPanel'); p.hidden=!p.hidden;
+    const ar=$('attachRow'); if(ar&&!p.hidden) ar.hidden=true; };
+  const cb=$('cameraBtn');
+  if(cb) cb.onclick=()=>{ const fi=$('fileInput'); if(fi) fi.click(); };
+  const ab=$('attachBtn');
+  if(ab) ab.addEventListener('click',()=>{ const p=$('emojiPanel'); if(p) p.hidden=true; });
+  inp.addEventListener('focus',()=>{ const p=$('emojiPanel'); if(p) p.hidden=true; });
+}
+
 function init() {
   buildAttach();
   mentionAutocomplete();
   bindVoiceButton();
+  bindInputBar();
   const menu = $('menuDrop');
   if (menu && !$('starredMenuBtn')) {
     const b = document.createElement('button');

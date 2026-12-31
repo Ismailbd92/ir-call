@@ -76,6 +76,7 @@ function previewOf(m) {
   if (m.deleted) return '<span class="ir-ic" data-ic="block"></span> This message was deleted';
   if (m.kind === 'image') return '<span class="ir-ic" data-ic="camera"></span> Photo';
   if (m.kind === 'video') return '<span class="ir-ic" data-ic="video"></span> Video';
+  if ((m.body || '').startsWith('CALLLOG|')) { try { const c = JSON.parse(m.body.slice(8)); return (c.video ? '📹 Video call' : '📞 Voice call') + (c.missed ? ' · No answer' : ''); } catch {} }
   if (m.kind === 'voice') return '<span class="ir-ic" data-ic="mic"></span> Voice message';
   if (m.kind === 'document' || m.kind === 'file') return '<span class="ir-ic" data-ic="doc"></span> Document';
   if (m.kind === 'call') return '<span class="ir-ic" data-ic="phone"></span> ' + (m.body || 'Call');
@@ -525,6 +526,9 @@ window.reportUser = async id => {
 };
 
 // ----------------------------------------------------------- conversations
+function isGroupChat(c) { return !!c && c.type === 'group'; }
+function isDirectChat(c) { return !!c && c.type !== 'group'; }
+window.irIsGroupChat = isGroupChat; window.irIsDirectChat = isDirectChat;
 function chatName(c) {
   if (c.type === 'group') return c.name || 'Group';
   const o = (c.memberProfiles || []).find(u => u.id !== me.id);
@@ -670,7 +674,7 @@ function renderChats() {
      </div>
      <div class="item clickable chat-row" data-conv="${c.id}" onclick="openChat('${c.id}')">
       ${avatarHtml(chatName(c), other ? isOnline(other) : undefined, chatPhoto(c))}
-      <span class="grow"><span class="name">${esc(chatName(c))}${muted ? ' 🔕' : ''}</span>
+      <span class="grow"><span class="name">${esc(chatName(c))}${c.type === 'group' ? ' <span class="group-tag">Group</span>' : ''}${muted ? ' 🔕' : ''}</span>
       <span class="preview" style="display:block">${preview}</span></span>
       <span class="unread-wrap">
        <span class="time ${c.unread ? 'unread-time' : ''}">${fmtTime(c.lastMessage?.created_at)}</span>
@@ -708,9 +712,13 @@ window.openNotes = () => {
   el.hidden = false;
 };
 window.openDirect = async userId => {
+  // Always the 1:1 (direct) conversation with this person — never a group
+  // that happens to contain them. RPC is keyed by the pair of user ids.
   const { data, error } = await sb.rpc('create_direct_conversation', { other_id: userId });
   if (error) return showError(error);
   await refresh();
+  const conv = conversations.find(c => c.id === data);
+  if (conv && conv.type === 'group') return showError(new Error('That opened a group, not a 1:1 chat.'));
   openChat(data);
 };
 
@@ -850,7 +858,18 @@ async function loadMessages() {
     if (qm) { quoteHtml = `<div class="quote">${esc(qm[1])}</div>`; bodyText = qm[2]; }
     let inner = m.deleted ? '<i class="deleted-msg"><span class="ir-ic" data-ic="block"></span> This message was deleted</i>' : esc(bodyText);
     if (!m.deleted && m.kind === 'text' && window.irLinkPreview) inner += irLinkPreview(bodyText);
-    if (m.kind === 'sticker') inner = `<span style="font-size:44px">${esc(bodyText)}</span>`;
+    let callLog = null;
+    if (!m.deleted && bodyText.startsWith('CALLLOG|')) { try { callLog = JSON.parse(bodyText.slice(8)); } catch {} }
+    if (callLog) {
+      const dur = callLog.dur || 0;
+      const durTxt = callLog.missed || !dur ? 'No answer'
+        : dur >= 60 ? Math.floor(dur / 60) + ' min' + (dur % 60 ? ' ' + (dur % 60) + ' sec' : '')
+        : dur + ' sec';
+      const ic = callLog.video
+        ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z"/></svg>'
+        : '<svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.2.4 2.4.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"/></svg>';
+      inner = `<span class="call-log"><span class="call-log-ic ${callLog.missed ? 'missed' : ''}">${ic}</span><span class="call-log-txt"><b>${callLog.video ? 'Video' : 'Voice'} call</b><small>${durTxt}</small></span></span>`;
+    } else if (m.kind === 'sticker') inner = `<span style="font-size:44px">${esc(bodyText)}</span>`;
     else if (m.kind === 'image' && m.media_path) {
       const url = await signedUrl(m.media_path);
       inner = url ? `<img src="${esc(url)}" alt="Photo">` : 'Photo';
@@ -861,7 +880,7 @@ async function loadMessages() {
       inner = `<span class="ir-ic" data-ic="location"></span> <a href="https://maps.google.com/?q=${encodeURIComponent(m.body || '')}"
                  target="_blank" rel="noopener" style="color:#0b7a6e">Open location</a>`;
     }
-    const showName = currentChat && currentChat.type === 'group' && m.sender_id !== me.id;
+    const showName = currentChat && currentChat.type === 'group' && (currentChat.memberProfiles || []).length > 2 && m.sender_id !== me.id;
     const ticks = tickHtml(currentChat, m);
     parts.push(`<div class="msg ${m.sender_id === me.id ? 'mine' : ''}" data-mid="${m.id}" data-sender="${m.sender_id}" data-kind="${esc(m.kind)}" data-body="${esc(bodyText)}">
       ${showName ? `<small>${esc(names[m.sender_id] || '')}</small>` : ''}${quoteHtml}${inner}${m.edited_at && !m.deleted ? ' <span class="edited">(edited)</span>' : ''}
@@ -905,7 +924,7 @@ $('sendMsg').onclick = async () => {
   if (!text) return;
   try {
     await sendMessage('text', text);
-    $('messageText').value = '';
+    $('messageText').value = ''; $('messageText').dispatchEvent(new Event('input'));
   } catch (e) { showError(e); }
 };
 $('messageText').addEventListener('keydown', e => {

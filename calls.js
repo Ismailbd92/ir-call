@@ -19,6 +19,7 @@ let noiseCancelOn = localStorage.getItem('ir_noise_cancel') !== '0';
 let pendingInvite = null, inCall = false, callParticipants = [];
 let callNames = {};            // userId -> display name, for tiles/picker
 let callStartedAt = null, callTimerInt = null;
+let callLogInfo = null; // {convId,video,dir,logged} caller inserts chat bubble
 let ringCtx = null, ringInt = null, ringTimeout = null;
 let speakerOn = false; // audio calls start on earpiece
 
@@ -414,6 +415,7 @@ async function startCall(video) {
         names: callNames
       });
     }
+    callLogInfo = { convId: currentChat.id, video: !!video, dir: 'outgoing', logged: false };
     startRing('outgoing');
     if (window.irLogCall) irLogCall({dir:'outgoing',video,name:chatName(currentChat),peerId:others[0]&&others[0].id,convId:currentChat.id});
     if (window.irPushNotify) others.forEach(u=>irPushNotify(u.id,'IR Call','Incoming '+(video?'video':'voice')+' call from '+nameOf(me),'call'));
@@ -476,6 +478,14 @@ function openAddPicker() {
 
 function endCall(notify) {
   stopRing();
+  const durSec = callStartedAt ? Math.floor((Date.now() - callStartedAt) / 1000) : 0;
+  if (callLogInfo && !callLogInfo.logged && callLogInfo.dir === 'outgoing' && callLogInfo.convId) {
+    callLogInfo.logged = true;
+    const body = 'CALLLOG|' + JSON.stringify({ video: callLogInfo.video, dur: durSec, missed: durSec === 0 });
+    sb.from('messages').insert({ conversation_id: callLogInfo.convId, sender_id: me.id, kind: 'text', body })
+      .then(() => { if (currentChat && currentChat.id === callLogInfo.convId) loadMessages(); }, () => {});
+  }
+  callLogInfo = null;
   stopTimer();
   if (notify) {
     const targets = callParticipants.length
@@ -618,6 +628,7 @@ $('acceptCall').onclick = async () => {
   const invite = pendingInvite;
   pendingInvite = null;
   try {
+    callLogInfo = { convId: invite.conversationId || null, video: !!invite.payload.video, dir: 'incoming', logged: true };
     callVideo = invite.payload.video && !incomingVideoOff; stopIncomingPreview();
     inCall = true;
     callParticipants = invite.payload.participants || [invite.from, me.id];
