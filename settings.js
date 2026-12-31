@@ -544,7 +544,7 @@ SECTIONS.statusPrivacy = () => visScreen('statusPrivacy', 'Status',
 SECTIONS.readReceipts = () => {
   title('Read receipts');
   panel(toggle('readReceipts', 'Read receipts',
-    'Blue ticks when friends read your messages. If off, you also do not send read ticks.') +
+    'Green ticks when friends see your messages. Offline = one tick, online = two ticks, seen = two green ticks. If off, no green ticks.') +
     note('In group chats, read ticks can still show.'));
 };
 SECTIONS.defaultTimer = () => {

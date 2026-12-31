@@ -28,6 +28,21 @@ function nameOf(u) { return u ? (u.display_name || u.username || 'User') : 'User
 function isOnline(u) {
   return u && u.last_seen && (Date.now() - new Date(u.last_seen).getTime() < 120000);
 }
+
+// Tick logic (Ismail 2026-12-31): recipient offline = one tick ✓ grey;
+// recipient online / delivered = two ticks ✓✓ grey; seen = ✓✓ GREEN.
+// Read-receipts privacy off = never green.
+function tickHtml(conv, m) {
+  if (!m || !me || m.sender_id !== me.id) return '';
+  const seen = (m.read_at || (window.irWasRead && window.irWasRead(m.id))) &&
+    (!window.IRSettings || window.IRSettings.get('readReceipts'));
+  if (seen) return '<span class="ticks ticks-read" title="Seen">✓✓</span>';
+  const others = ((conv && conv.memberProfiles) || []).filter(u => u.id !== me.id);
+  const online = others.some(u => isOnline(u));
+  return online ? '<span class="ticks" title="Delivered">✓✓</span>'
+                : '<span class="ticks" title="Sent">✓</span>';
+}
+window.irTickHtml = tickHtml;
 const AVATAR_COLORS = ['#0b7a6e','#128c7e','#25a244','#6a7ba2','#8e6cc8','#c86a5e','#4a90d9','#b07d2b','#5b8c5a','#946b9e'];
 function avatarHtml(name, online, photo) {
   const n = String(name || '?').trim() || '?';
@@ -528,7 +543,7 @@ async function loadConversations() {
     unread: 0
   }));
   const { data: last } = await sb.from('messages')
-    .select('conversation_id,sender_id,kind,body,created_at')
+    .select('id,conversation_id,sender_id,kind,body,created_at,read_at')
     .in('conversation_id', ids)
     .order('created_at', { ascending: false }).limit(300);
   for (const m of last || []) {
@@ -639,13 +654,12 @@ function renderChats() {
   $('chats').innerHTML = rows.map(c => {
     const other = c.type === 'group' ? null
       : (c.memberProfiles || []).find(u => u.id !== me.id);
-    const mine = c.lastMessage && c.lastMessage.sender_id === me.id;
-    const preview = (mine ? '✓✓ ' : '') + previewOf(c.lastMessage);
+    const preview = tickHtml(c, c.lastMessage) + (c.lastMessage && c.lastMessage.sender_id === me.id ? ' ' : '') + esc(previewOf(c.lastMessage));
     return `
     <div class="item clickable" onclick="openChat('${c.id}')">
      ${avatarHtml(chatName(c), other ? isOnline(other) : undefined, chatPhoto(c))}
      <span class="grow"><span class="name">${esc(chatName(c))}</span>
-     <span class="preview" style="display:block">${esc(preview)}</span></span>
+     <span class="preview" style="display:block">${preview}</span></span>
      <span class="unread-wrap">
       <span class="time ${c.unread ? 'unread-time' : ''}">${fmtTime(c.lastMessage?.created_at)}</span>
       ${c.unread ? `<span class="badge">${c.unread}</span>` : ''}
@@ -764,8 +778,7 @@ async function loadMessages() {
                  target="_blank" rel="noopener" style="color:#0b7a6e">Open location</a>`;
     }
     const showName = currentChat && currentChat.type === 'group' && m.sender_id !== me.id;
-    const readBlue = m.read_at || (window.irWasRead && irWasRead(m.id));
-    const ticks = m.sender_id === me.id ? `<span class="ticks" ${readBlue && (!window.IRSettings || IRSettings.get('readReceipts')) ? 'style="color:#53bdeb"' : ''}>✓✓</span>` : '';
+    const ticks = tickHtml(currentChat, m);
     parts.push(`<div class="msg ${m.sender_id === me.id ? 'mine' : ''}">
       ${showName ? `<small>${esc(names[m.sender_id] || '')}</small>` : ''}${inner}
       <span class="mtime">${fmtTime(m.created_at)}${ticks}</span></div>`);
@@ -1115,6 +1128,11 @@ function subscribeRealtime() {
             irNotifySound(conv && conv.type === 'group' ? 'group' : 'message');
           }
         }
+        refresh();
+      })
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages' },
+      payload => {
+        if (currentChat && payload.new.conversation_id === currentChat.id) loadMessages();
         refresh();
       })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'friend_requests' },
