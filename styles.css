@@ -827,3 +827,21 @@ body.dark #voiceRecBar{background:#1f2c34}body.dark #recTime{color:#e9edef}body.
 #menuDrop:not([hidden]){display:block}
 #menuDrop button{font-size:16.5px;padding:14px 20px;cursor:pointer}
 body.dark #menuDrop{background:#233138}body.dark #menuDrop button{color:#e9edef}
+
+/* v38 compact WhatsApp scale + avatar image fit */
+html{font-size:15px}
+body{font-size:15px}
+.appname{font-size:20px}
+#appbar{padding:8px 6px 4px 14px}
+#appbar .iconbtn{width:38px;height:38px}
+.searchbar{height:42px;margin:6px 12px 4px}
+.searchbar input{font-size:15px}
+.chip{font-size:13px;padding:6px 12px}
+.item{min-height:64px;padding:8px 14px;gap:12px}
+.item .avatar{width:48px;height:48px;font-size:18px}
+.item .name{font-size:16px}
+.item .preview{font-size:13.5px}
+.avatar img,.header-avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+.header-avatar{overflow:hidden;width:34px;height:34px}
+#tabbar .tab{font-size:12px}
+.msg{font-size:15px}

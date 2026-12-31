@@ -48,7 +48,7 @@ const AVATAR_COLORS = ['#0b7a6e','#128c7e','#25a244','#6a7ba2','#8e6cc8','#c86a5
 function avatarHtml(name, online, photo) {
   const n = String(name || '?').trim() || '?';
   let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  const inner = photo ? `<img src="${esc(photo)}" alt="">` : esc(n[0]);
+  const inner = photo ? `<img src="${esc(photo)}" alt="" onerror="this.parentNode.textContent='${esc(n[0].toUpperCase())}'">` : esc(n[0]);
   return `<div class="avatar" style="background:${AVATAR_COLORS[h % AVATAR_COLORS.length]}">${inner}` +
     (online !== undefined ? `<span class="presence ${online ? 'on' : ''}"></span>` : '') + '</div>';
 }
@@ -73,16 +73,24 @@ function fmtTime(ts) {
 }
 function previewOf(m) {
   if (!m) return '';
-  if (m.deleted) return '<span class="ir-ic" data-ic="block"></span> This message was deleted';
-  if (m.kind === 'image') return '<span class="ir-ic" data-ic="camera"></span> Photo';
-  if (m.kind === 'video') return '<span class="ir-ic" data-ic="video"></span> Video';
-  if ((m.body || '').startsWith('CALLLOG|')) { try { const c = JSON.parse(m.body.slice(8)); return (c.video ? '📹 Video call' : '📞 Voice call') + (c.missed ? ' · No answer' : ''); } catch {} }
-  if (m.kind === 'voice') return '<span class="ir-ic" data-ic="mic"></span> Voice message';
-  if (m.kind === 'document' || m.kind === 'file') return '<span class="ir-ic" data-ic="doc"></span> Document';
-  if (m.kind === 'call') return '<span class="ir-ic" data-ic="phone"></span> ' + (m.body || 'Call');
-  if (m.kind === 'sticker') return m.body || 'Sticker';
-  if (m.kind === 'location') return '<span class="ir-ic" data-ic="location"></span> Location';
-  return String(m.body || '').replace(/^↩ [^\n]*\n---\n/, '');
+  if (m.deleted) return '🚫 This message was deleted';
+  const body = String(m.body || '').replace(/^↩ [^\n]*\n---\n/, '');
+  if (body.startsWith('CALLLOG|')) { try { const c = JSON.parse(body.slice(8)); return (c.video ? '📹 Video call' : '📞 Voice call') + (c.missed ? ' · No answer' : ''); } catch {} }
+  if (body.includes('POLL|')) { try { return '📊 ' + JSON.parse(body.slice(body.indexOf('POLL|') + 5)).q; } catch { return '📊 Poll'; } }
+  if (body.includes('EVENT|')) { try { return '📅 ' + JSON.parse(body.slice(body.indexOf('EVENT|') + 6)).name; } catch { return '📅 Event'; } }
+  if (body.includes('CONTACT|')) return '👤 Contact';
+  if (body.includes('GIF|')) return 'GIF ' + body.slice(body.indexOf('GIF|') + 4);
+  if (body.includes('DOC|')) return '📄 ' + (body.split('|')[1] || 'Document');
+  if (body.includes('1|') && (m.kind === 'image' || m.kind === 'video' || m.kind === 'voice')) return '👁 View once';
+  if (m.kind === 'image') return '📷 Photo';
+  if (m.kind === 'video') return '🎥 Video';
+  if (m.kind === 'voice') return '🎤 Voice message';
+  if (m.kind === 'document' || m.kind === 'file') return '📄 Document';
+  if (m.kind === 'call') return '📞 ' + (body || 'Call');
+  if (m.kind === 'sticker') return body || 'Sticker';
+  if (m.kind === 'location') return '📍 Location';
+  // Never leak encoded icon HTML into previews.
+  return body.replace(/<span class="ir-ic"[^>]*><\/span>/g, '').replace(/<[^>]+>/g, '');
 }
 
 // ------------------------------------------------------------- navigation
@@ -419,7 +427,7 @@ function renderMyProfile() {
     : avatarHtml(nameOf(me)).replace('class="avatar"', 'id="myAvatar" class="avatar big"');
   const ha = $('headerAvatar');
   if (ha) {
-    ha.innerHTML = photo ? `<img src="${esc(photo)}" alt="">` : esc(nameOf(me)[0].toUpperCase());
+    ha.innerHTML = photo ? `<img src="${esc(photo)}" alt="" onerror="this.parentNode.textContent='${esc(nameOf(me)[0].toUpperCase())}'">` : esc(nameOf(me)[0].toUpperCase());
   }
   $('myPhone').textContent =
     (phoneOfEmail(me.email) || me.email || '') + (me.username ? '  ·  @' + me.username : '');
