@@ -719,3 +719,28 @@ body.dark .swipe-wrap,body.dark .chat-row{background:#111b21}
 #callArea.minimized #callTopBar,#callArea.minimized #callInfo,#callArea.minimized #callPanel,#callArea.minimized #videoGrid,#callArea.minimized #callMoreSheet{display:none!important}
 #callMini{border:0;border-radius:999px;background:#00a884;color:#fff;font-weight:700;font-size:14px;padding:13px 18px;box-shadow:0 8px 24px rgba(0,0,0,.4);cursor:pointer}
 #callMini[hidden]{display:none!important}
+
+#incoming{background:#0b141a!important;color:#fff}
+#incomingPreview{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.incoming-top{position:relative;z-index:2;text-align:center;padding:calc(56px + env(safe-area-inset-top)) 20px 0;display:flex;flex-direction:column;align-items:center;gap:8px}
+.incoming-top h2{margin:6px 0 0;font-size:26px}
+.incoming-top p{margin:0;color:#d1d7db}
+.incoming-pill{margin-top:14px;border:0;border-radius:999px;background:rgba(31,44,52,.92);color:#fff;font-size:15px;padding:12px 22px;cursor:pointer}
+.incoming-actions{position:absolute;left:0;right:0;bottom:calc(34px + env(safe-area-inset-bottom));z-index:2;display:flex;justify-content:space-around;align-items:flex-end;padding:0 18px}
+.incoming-actions .ctl{display:flex;flex-direction:column;align-items:center;gap:8px;color:#fff;font-size:13.5px}
+.incoming-actions .ctlbtn{width:64px;height:64px;border-radius:50%;border:0;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.incoming-actions .end{background:#ea0038}.incoming-actions .accept{background:#00a884}.incoming-actions .msg{background:#2a3942}
+.swipe-chevrons{color:#00a884;font-size:15px;line-height:.75;text-align:center;animation:swipeUp 1.4s infinite}
+@keyframes swipeUp{0%,100%{transform:translateY(3px);opacity:.55}50%{transform:translateY(-3px);opacity:1}}
+#callArea.video-mode #callPanel{grid-template-columns:repeat(5,1fr);border-radius:999px;padding:10px 8px}
+#callArea.video-mode .ctl:has(#screenBtn){display:none}
+#callArea.video-mode .ctl-more{order:1}#callArea.video-mode .ctl:has(#speakerBtn){order:2}
+#callArea.video-mode .ctl:has(#camBtn){order:3}#callArea.video-mode .ctl:has(#muteBtn){order:4}
+#callArea.video-mode .ctl:has(#endCallBtn){order:5}
+#callArea.video-mode #callPanel .ctlbtn{width:50px;height:50px}
+#callReactions{display:flex;justify-content:space-around;padding:8px 4px 4px}
+#callReactions button{background:#2a3942;border:0;border-radius:50%;width:46px;height:46px;font-size:23px;cursor:pointer}
+.pip-tools{position:absolute;right:6px;bottom:6px;display:flex;gap:6px;z-index:6}
+.pip-tools button{width:34px;height:34px;border-radius:50%;border:0;background:rgba(11,20,26,.75);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.call-reaction-float{position:absolute;left:50%;bottom:220px;transform:translateX(-50%);font-size:64px;z-index:12;pointer-events:none;animation:reactFloat 2.4s ease-out forwards}
+@keyframes reactFloat{0%{opacity:0;transform:translate(-50%,30px) scale(.6)}20%{opacity:1}100%{opacity:0;transform:translate(-50%,-130px) scale(1.15)}}

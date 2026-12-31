@@ -82,7 +82,7 @@ function videoTile(id, label, stream, muted) {
     tile = document.createElement('div');
     tile.id = 'tile-' + id;
     tile.className = 'tile' + (id === 'me' ? ' me' : '');
-    tile.innerHTML = `<video autoplay playsinline ${muted ? 'muted' : ''}></video><span>${esc(label)}</span>`;
+    tile.innerHTML = `<video autoplay playsinline ${muted ? 'muted' : ''}></video><span>${esc(label)}</span>` + (id === 'me' ? '<div class="pip-tools"><button type="button" aria-label="Flip camera" onclick="document.getElementById(\'flipBtn\').click()"><span class="ir-ic" data-ic="flip"></span></button><button type="button" aria-label="Filter" onclick="document.getElementById(\'filterBtn\').click()"><span class="ir-ic" data-ic="filter"></span></button></div>' : '');
     $('videoGrid').appendChild(tile);
   }
   const v = tile.querySelector('video');
@@ -579,7 +579,7 @@ $('acceptCall').onclick = async () => {
   const invite = pendingInvite;
   pendingInvite = null;
   try {
-    callVideo = invite.payload.video;
+    callVideo = invite.payload.video && !incomingVideoOff; stopIncomingPreview();
     inCall = true;
     callParticipants = invite.payload.participants || [invite.from, me.id];
     callNames = invite.payload.names || {};
@@ -610,7 +610,7 @@ $('acceptCall').onclick = async () => {
   }
 };
 
-$('rejectCall').onclick = async () => {
+$('rejectCall').onclick = async () => { stopIncomingPreview();
   if (window.irCallMissed) irCallMissed();
   stopRing();
   $('incoming').hidden = true;
@@ -624,7 +624,7 @@ async function handleSignal(s) {
   const label = s.fromName || 'Friend';
   if (s.type === 'call-invite') {
     if (inCall) { showJoinable(s); return; }
-    pendingInvite = s;
+    pendingInvite = s; startIncomingPreview(!!s.payload.video);
     if (window.irLogCall) irLogCall({dir:'incoming',video:!!s.payload.video,name:label,peerId:s.from,convId:s.conversationId});
     setCallAvatar($('incomingAvatar'), label);
     $('incomingText').textContent = label;
@@ -635,7 +635,7 @@ async function handleSignal(s) {
     ringTimeout = setTimeout(() => {
       if (pendingInvite === s) $('rejectCall').click();
     }, 45000);
-  } else if (s.type === 'call-hold') {
+  } else if (s.type === 'call-reaction') { showCallReaction(s.payload.emoji); } else if (s.type === 'call-hold') {
     $('callStatus').textContent = s.payload.on ? label + ' put you on hold ⏸' : 'Voice call';
   } else if (s.type === 'call-link-request') {
     if (inCall) {
@@ -907,4 +907,57 @@ window.irOnEnter = () => { if (prevOnEnter) prevOnEnter(); window.irCheckCallLin
   };
   const origHide=hideCallScreen;
   hideCallScreen=function(){ area.classList.remove('minimized'); mini.hidden=true; sheet.hidden=true; origHide(); };
+})();
+
+// Incoming preview / swipe accept / message / reactions / share row
+let incomingPreviewStream=null, incomingVideoOff=false;
+async function startIncomingPreview(video){
+  incomingVideoOff=false;
+  const btn=document.getElementById('incomingVideoOff'), pv=document.getElementById('incomingPreview');
+  btn.hidden=!video; btn.textContent='Turn off your video'; pv.hidden=true;
+  if(!video) return;
+  try{
+    incomingPreviewStream=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480},audio:false});
+    pv.srcObject=incomingPreviewStream; pv.hidden=false;
+  }catch(e){}
+}
+function stopIncomingPreview(){
+  if(incomingPreviewStream){incomingPreviewStream.getTracks().forEach(t=>t.stop());incomingPreviewStream=null;}
+  const pv=document.getElementById('incomingPreview'); pv.srcObject=null; pv.hidden=true;
+}
+function showCallReaction(emoji){
+  const el=document.createElement('div'); el.className='call-reaction-float'; el.textContent=emoji||'❤️';
+  document.getElementById('callArea').appendChild(el); setTimeout(()=>el.remove(),2500);
+}
+(function(){
+  const vo=document.getElementById('incomingVideoOff');
+  vo.onclick=()=>{
+    incomingVideoOff=!incomingVideoOff;
+    vo.textContent=incomingVideoOff?'Turn on your video':'Turn off your video';
+    const pv=document.getElementById('incomingPreview');
+    if(incomingPreviewStream) incomingPreviewStream.getVideoTracks().forEach(t=>t.enabled=!incomingVideoOff);
+    pv.style.opacity=incomingVideoOff?'0':'1';
+  };
+  let startY=null;
+  const inc=document.getElementById('incoming');
+  inc.addEventListener('touchstart',e=>{startY=e.touches[0].clientY;},{passive:true});
+  inc.addEventListener('touchend',e=>{
+    if(startY===null) return;
+    const dy=e.changedTouches[0].clientY-startY; startY=null;
+    if(dy<-60) document.getElementById('acceptCall').click();
+  },{passive:true});
+  document.getElementById('incomingMsgBtn').onclick=async()=>{
+    const convId=pendingInvite&&pendingInvite.conversationId;
+    document.getElementById('rejectCall').click();
+    if(convId){ await refresh(); if(conversations.some(c=>c.id===convId)) openChat(convId); }
+  };
+  document.getElementById('callShareBtn').onclick=()=>{
+    document.getElementById('callMoreSheet').hidden=true;
+    document.getElementById('screenBtn').click();
+  };
+  document.querySelectorAll('#callReactions button').forEach(b=>b.onclick=async()=>{
+    const emoji=b.textContent.trim(); showCallReaction(emoji);
+    document.getElementById('callMoreSheet').hidden=true;
+    for(const id of callParticipants) if(id!==me.id) signal(id,'call-reaction',{emoji}).catch(()=>{});
+  });
 })();
