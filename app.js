@@ -1,5 +1,9 @@
 // IR Call — Supabase static site.
-// Auth: email OTP code (code arrives by email only, never shown on screen).
+// Auth (all free, no SMS): 1) phone number + password, 2) email code/link,
+// 3) Google one-tap. Phone login uses a synthetic internal email
+// (<digits>@users.ircall.app) with Supabase email+password auth, so no SMS
+// is sent and no real email is needed. This needs "Confirm email" OFF in
+// Supabase Auth settings, otherwise phone sign-up cannot log in.
 // Data: Postgres tables + RLS (see ../supabase/schema.sql).
 // Calls: WebRTC, signaling over Supabase Realtime private broadcast (calls.js).
 const $ = id => document.getElementById(id);
@@ -26,6 +30,127 @@ function isOnline(u) {
 }
 
 // ------------------------------------------------------------------- auth
+const PHONE_DOMAIN = 'users.ircall.app';
+const isPhoneEmail = e => !!e && e.endsWith('@' + PHONE_DOMAIN);
+const phoneOfEmail = e => isPhoneEmail(e) ? '+' + e.split('@')[0] : '';
+
+// Normalize to international digits, e.g. BD 01XXXXXXXXX + 880 -> 8801XXXXXXXXX.
+function normalizePhone(raw, countryCode) {
+  const s = String(raw || '').trim();
+  let digits = s.replace(/\D/g, '');
+  if (s.startsWith('+')) return digits;
+  if (digits.startsWith('00')) return digits.slice(2);
+  digits = digits.replace(/^0+/, '');
+  if (countryCode && digits.startsWith(countryCode) && digits.length > 10) return digits;
+  return (countryCode || '') + digits;
+}
+const phoneToEmail = digits => digits + '@' + PHONE_DOMAIN;
+
+let phoneMode = 'login';
+function setTab(phone) {
+  $('tabPhone').classList.toggle('active', phone);
+  $('tabEmail').classList.toggle('active', !phone);
+  $('phonePane').hidden = !phone;
+  $('emailPane').hidden = phone;
+  $('loginError').textContent = '';
+}
+$('tabPhone').onclick = () => setTab(true);
+$('tabEmail').onclick = () => setTab(false);
+
+function setPhoneMode(mode) {
+  phoneMode = mode;
+  $('phoneLoginMode').classList.toggle('active', mode === 'login');
+  $('phoneSignupMode').classList.toggle('active', mode === 'signup');
+  $('phoneNameLabel').hidden = mode !== 'signup';
+  $('phonePassword').autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
+  $('phoneSubmit').textContent = mode === 'signup' ? 'Sign up' : 'Log in';
+  $('loginError').textContent = '';
+}
+$('phoneLoginMode').onclick = () => setPhoneMode('login');
+$('phoneSignupMode').onclick = () => setPhoneMode('signup');
+
+$('phoneSubmit').onclick = async () => {
+  $('loginError').textContent = '';
+  const digits = normalizePhone($('phone').value, $('countryCode').value);
+  const password = $('phonePassword').value;
+  if (!/^\d{8,15}$/.test(digits)) {
+    $('loginError').textContent = 'Write your full phone number.';
+    return;
+  }
+  if (password.length < 6) {
+    $('loginError').textContent = 'Password must be at least 6 characters.';
+    return;
+  }
+  const email = phoneToEmail(digits);
+  $('phoneSubmit').disabled = true;
+  try {
+    if (phoneMode === 'signup') {
+      const displayName = $('phoneName').value.trim();
+      const { data, error } = await sb.auth.signUp({
+        email, password,
+        options: { data: { phone: '+' + digits, display_name: displayName } }
+      });
+      if (error) throw error;
+      if (data.user && Array.isArray(data.user.identities)
+          && data.user.identities.length === 0) {
+        $('loginError').textContent =
+          'This number already has an account. Tap Log in.';
+        setPhoneMode('login');
+        return;
+      }
+      if (data.session && data.session.user) { enter(data.session.user); return; }
+      // No session: "Confirm email" is still ON in Supabase, which blocks
+      // phone accounts (the synthetic email cannot receive mail).
+      $('loginError').textContent =
+        'Account made, but login is not ready yet. Please try Log in again shortly.';
+      setPhoneMode('login');
+    } else {
+      const { data, error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) {
+        $('loginError').textContent = /confirm/i.test(error.message)
+          ? 'Login is not ready yet. Please try again shortly.'
+          : 'Wrong number or password. New here? Tap Sign up.';
+        return;
+      }
+      if (data.user) enter(data.user);
+    }
+  } catch (e) {
+    $('loginError').textContent = /already registered/i.test(e.message || '')
+      ? 'This number already has an account. Tap Log in.' : (e.message || String(e));
+  } finally {
+    $('phoneSubmit').disabled = false;
+  }
+};
+$('phonePassword').addEventListener('keydown', e => {
+  if (e.key === 'Enter') $('phoneSubmit').click();
+});
+
+$('googleLogin').onclick = async () => {
+  $('loginError').textContent = '';
+  $('googleLogin').disabled = true;
+  try {
+    // Only start OAuth when the Google provider is actually enabled in
+    // Supabase; otherwise show a friendly message instead of a raw error.
+    const res = await fetch(
+      window.IRVOICE_CONFIG.supabaseUrl + '/auth/v1/settings',
+      { headers: { apikey: window.IRVOICE_CONFIG.supabasePublishableKey } });
+    const settings = await res.json().catch(() => null);
+    if (!settings || !settings.external || !settings.external.google) {
+      $('loginError').textContent = 'Google login is coming soon. Use phone number or email for now.';
+      return;
+    }
+    const { error } = await sb.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: location.origin + location.pathname }
+    });
+    if (error) $('loginError').textContent = error.message;
+  } catch {
+    $('loginError').textContent = 'Google login is coming soon. Use phone number or email for now.';
+  } finally {
+    $('googleLogin').disabled = false;
+  }
+};
+
 $('sendCode').onclick = async () => {
   $('loginError').textContent = '';
   const email = $('email').value.trim();
@@ -55,12 +180,27 @@ async function ensureProfile(user) {
   const cols = 'id,username,display_name,bio,last_seen';
   const { data } = await sb.from('profiles').select(cols).eq('id', user.id).maybeSingle();
   if (data) return { ...data, email: user.email };
-  const base = (user.email.split('@')[0] || 'user').toLowerCase().replace(/[^a-z0-9_]/g, '_');
+  const meta = user.user_metadata || {};
+  const phone = meta.phone || phoneOfEmail(user.email);
+  const base = (isPhoneEmail(user.email)
+    ? 'u' + user.email.split('@')[0]
+    : (user.email.split('@')[0] || 'user')).toLowerCase().replace(/[^a-z0-9_]/g, '_');
+  const displayName = meta.display_name || meta.full_name || meta.name
+    || (phone ? phone : base);
   for (let i = 0; i < 5; i++) {
     const username = i === 0 ? base : base + '_' + Math.random().toString(36).slice(2, 7);
-    const { error } = await sb.from('profiles').insert({
-      id: user.id, email: user.email, username, display_name: base, bio: ''
-    });
+    const row = {
+      id: user.id, email: user.email, username, display_name: displayName, bio: ''
+    };
+    // Store the phone number if the profiles.phone column exists
+    // (supabase/phone-login.sql); without it, the number still lives in the
+    // synthetic email, and friend search by number works through that.
+    let { error } = phone
+      ? await sb.from('profiles').insert({ ...row, phone })
+      : await sb.from('profiles').insert(row);
+    if (error && phone && /phone|column|schema cache/i.test(error.message)) {
+      ({ error } = await sb.from('profiles').insert(row));
+    }
     if (!error) {
       const { data: row } = await sb.from('profiles').select(cols).eq('id', user.id).single();
       return { ...row, email: user.email };
@@ -132,8 +272,28 @@ $('saveProfile').onclick = async () => {
 $('searchBtn').onclick = async () => {
   const q = $('searchQ').value.trim();
   if (!q) return;
-  const { data, error } = await sb.rpc('search_profiles', { q });
-  if (error) return showError(error);
+  // Phone-number search: phone accounts store the number in their synthetic
+  // email, and search_profiles matches email exactly, so translate the
+  // number to that form. Try as typed (international) and as a local
+  // Bangladesh number, then merge.
+  const queries = [q];
+  if (/^\+?[\d\s()-]+$/.test(q) && q.replace(/\D/g, '').length >= 7) {
+    const intl = normalizePhone(q, '');
+    const local = normalizePhone(q, '880');
+    for (const d of [intl, local]) {
+      const e = phoneToEmail(d);
+      if (!queries.includes(e)) queries.push(e);
+    }
+  }
+  const seen = new Set();
+  const data = [];
+  for (const query of queries) {
+    const { data: rows, error } = await sb.rpc('search_profiles', { q: query });
+    if (error) return showError(error);
+    for (const u of rows || []) {
+      if (!seen.has(u.id)) { seen.add(u.id); data.push(u); }
+    }
+  }
   $('searchResults').innerHTML = (data || []).map(u => `
     <div class="item"><span>${esc(nameOf(u))}<br><small>@${esc(u.username || '')}</small></span>
     <span class="actions">${u.is_friend ? '<span>Friend</span>'

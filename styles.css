@@ -17,3 +17,9 @@ header{display:flex;gap:16px;align-items:center;padding:14px 20px;background:#1e
 .item .actions{display:flex;gap:6px;flex-wrap:wrap}
 .msg img{max-width:240px;border-radius:12px;display:block}
 button.small{padding:6px 10px;font-size:13px}
+.tabs{display:flex;gap:8px;margin:16px 0 4px}.tabs .tab{flex:1;margin:0;background:transparent;color:#94a3b8;border:1px solid #475569}
+.tabs .tab.active{background:#22c55e;color:#052e16;border-color:#22c55e}.tabs.small{margin-top:10px}.tabs.small .tab{padding:8px 12px;font-size:14px}
+select{padding:12px;border-radius:10px;border:1px solid #475569;background:#0f172a;color:#fff;margin-top:6px;max-width:46%}
+.divider{display:flex;align-items:center;gap:12px;margin:20px 0 4px;color:#94a3b8}.divider:before,.divider:after{content:"";flex:1;border-top:1px solid #334155}
+button.google{width:100%;background:#fff;color:#1f2937;border:1px solid #d1d5db}
+#phoneSubmit,#sendCode{width:100%}
