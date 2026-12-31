@@ -426,3 +426,40 @@ body.dark .page-title{color:#e9edef}
 
 .big-avatar{width:64px;height:64px;font-size:27px}
 .status-bubble{display:inline-block;background:#e7f6f3;color:#075e54;border-radius:12px;padding:3px 10px;font-size:13px;margin-top:5px;max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* chat tools */
+.attach-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:100%}
+.attach-grid button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 4px;border:0;border-radius:14px;background:var(--surface,#f0f2f5);font-size:22px;cursor:pointer}
+.attach-grid button span{font-size:12px}
+.attach-toggles{display:flex;gap:8px;width:100%;padding:8px 0}
+#toolsSheet,#outputMenu{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:95;display:flex;align-items:flex-end;justify-content:center}
+#toolsSheet[hidden],#outputMenu[hidden]{display:none!important}
+.tools-card{background:var(--bg,#fff);color:var(--text,#111);width:min(520px,100%);max-height:88vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px;display:flex;flex-direction:column;gap:10px}
+.tools-row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px;border:0;border-radius:12px;background:transparent;font-size:16px;cursor:pointer;color:inherit}
+.tools-row:hover{background:rgba(0,0,0,.05)}
+.gif-grid,.sticker-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.gif-cell{font-size:44px;padding:14px;border:0;border-radius:14px;background:#f0f2f5;cursor:pointer;animation:gifbounce 1s infinite alternate}
+@keyframes gifbounce{from{transform:scale(1)}to{transform:scale(1.12) rotate(-3deg)}}
+.gif-anim{display:inline-block;font-size:64px;animation:gifbounce .7s infinite alternate}
+.sticker-grid button{font-size:34px;padding:8px;border:0;border-radius:12px;background:#f0f2f5;cursor:pointer}
+.sticker-grid img{width:56px;height:56px;object-fit:cover;border-radius:10px}
+.avatar-preview{width:120px;height:120px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:72px;margin:0 auto}
+.bg-dot{width:38px;height:38px;border-radius:50%;border:2px solid #fff;cursor:pointer}
+.poll-box,.event-box,.contact-box,.doc-box{display:flex;flex-direction:column;gap:8px;min-width:220px}
+.poll-opt-btn{position:relative;overflow:hidden;display:flex;justify-content:space-between;gap:8px;padding:10px 12px;border:1px solid rgba(0,0,0,.15);border-radius:10px;background:rgba(255,255,255,.6);cursor:pointer;text-align:left}
+.poll-opt-btn .poll-bar{position:absolute;left:0;top:0;bottom:0;background:rgba(37,211,102,.35);width:0;transition:width .3s}
+.poll-opt-btn span{position:relative}
+.poll-opt-btn.sel{border-color:#0b7a6e;font-weight:700}
+.msg{position:relative}
+.msg-tools-btn{position:absolute;top:2px;right:4px;border:0;background:transparent;opacity:.45;cursor:pointer;font-size:16px;color:inherit}
+.msg.mentioned{outline:2px solid #f59e0b}
+.msg.starred::after{content:'⭐';position:absolute;bottom:2px;left:6px;font-size:11px}
+#pinnedMsgBar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#fff7d6;color:#111;border-bottom:1px solid rgba(0,0,0,.1);font-size:14px}
+#mentionBox{display:flex;flex-direction:column;background:var(--bg,#fff);border-top:1px solid rgba(0,0,0,.1);max-height:220px;overflow:auto}
+#mentionBox button{display:flex;align-items:center;gap:10px;padding:10px 14px;border:0;background:transparent;text-align:left;cursor:pointer;color:inherit}
+#voiceRecBar{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--bg,#fff);border-top:1px solid rgba(0,0,0,.1)}
+.rec-dot{width:12px;height:12px;border-radius:50%;background:#e11;animation:gifbounce .5s infinite alternate}
+#liveLocBar{position:fixed;left:12px;right:12px;bottom:84px;z-index:94;background:#0b7a6e;color:#fff;border:0;border-radius:14px;padding:13px;font-weight:700;cursor:pointer}
+#joinableBar{position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));z-index:96;background:#123c35;color:#fff;border-radius:14px;padding:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.msg-video{max-width:260px;border-radius:12px;display:block}
+.call-controls{flex-wrap:wrap;justify-content:center}

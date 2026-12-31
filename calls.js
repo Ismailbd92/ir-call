@@ -610,7 +610,7 @@ async function handleSignal(s) {
   if (window.irExtraSignal && await irExtraSignal(s)) return;
   const label = s.fromName || 'Friend';
   if (s.type === 'call-invite') {
-    if (inCall) { await signal(s.from, 'call-reject', {}).catch(() => {}); return; }
+    if (inCall) { showJoinable(s); return; }
     pendingInvite = s;
     if (window.irLogCall) irLogCall({dir:'incoming',video:!!s.payload.video,name:label,peerId:s.from,convId:s.conversationId});
     setCallAvatar($('incomingAvatar'), label);
@@ -622,6 +622,21 @@ async function handleSignal(s) {
     ringTimeout = setTimeout(() => {
       if (pendingInvite === s) $('rejectCall').click();
     }, 45000);
+  } else if (s.type === 'call-hold') {
+    $('callStatus').textContent = s.payload.on ? label + ' put you on hold ⏸' : 'Voice call';
+  } else if (s.type === 'call-link-request') {
+    if (inCall) {
+      addParticipant({ id: s.from, username: '', display_name: label });
+    } else if (confirm(label + ' wants to join your call link. Start call?')) {
+      callVideo = !!s.payload.video; inCall = true;
+      callParticipants = [me.id, s.from]; callNames = { [s.from]: label };
+      await getMedia(callVideo);
+      showCallScreen(label, callVideo, 'Calling…');
+      if (callVideo) videoTile('me', 'You', localStream, true);
+      await signal(s.from, 'call-invite', { video: callVideo, chatName: nameOf(me),
+        participants: callParticipants, names: { [me.id]: nameOf(me) } });
+      startRing('outgoing');
+    }
   } else if (s.type === 'call-participants') {
     if (!inCall) return;
     callParticipants = s.payload.participants || callParticipants;
@@ -671,3 +686,175 @@ async function handleSignal(s) {
     }
   }
 }
+
+// ------------------------------------------------ call tools (hold/flip/filter/PiP/screen/output/link)
+let onHold = false, facing = 'user', filterMode = 'none', filterRaf = null, screenStream = null;
+function replaceVideoTrack(track) {
+  Object.values(peers).forEach(pc => {
+    const sender = pc.getSenders().find(x => x.track && x.track.kind === 'video');
+    if (sender) sender.replaceTrack(track).catch(() => {});
+  });
+  const meTile = document.querySelector('#tile-me video');
+  if (meTile && localStream) {
+    const ms = new MediaStream([track, ...localStream.getAudioTracks()]);
+    meTile.srcObject = ms;
+  }
+}
+window.showJoinable = s => {
+  let bar = document.getElementById('joinableBar');
+  if (!bar) { bar = document.createElement('div'); bar.id = 'joinableBar'; document.body.appendChild(bar); }
+  bar.innerHTML = `<span>📞 ${esc(s.fromName || 'Friend')} is calling — join them into this call?</span>
+    <button type="button" class="small primary" id="joinableYes">Join</button>
+    <button type="button" class="small ghost" id="joinableNo">Decline</button>`;
+  bar.hidden = false;
+  document.getElementById('joinableYes').onclick = async () => {
+    bar.hidden = true;
+    await addParticipant({ id: s.from, username: '', display_name: s.fromName || 'Friend' });
+  };
+  document.getElementById('joinableNo').onclick = async () => {
+    bar.hidden = true;
+    await signal(s.from, 'call-reject', {}).catch(() => {});
+  };
+  setTimeout(() => { bar.hidden = true; }, 30000);
+};
+$('holdBtn').onclick = () => {
+  if (!localStream) return;
+  onHold = !onHold;
+  localStream.getTracks().forEach(t => { t.enabled = !onHold; });
+  $('holdBtn').classList.toggle('active', onHold);
+  $('callStatus').textContent = onHold ? 'On hold ⏸' : (callVideo ? 'Video call' : 'Voice call');
+  callParticipants.filter(id => id !== me.id)
+    .forEach(id => signal(id, 'call-hold', { on: onHold }).catch(() => {}));
+};
+$('flipBtn').onclick = async () => {
+  if (!localStream || !localStream.getVideoTracks().length) { alert('Flip works in a video call.'); return; }
+  try {
+    facing = facing === 'user' ? 'environment' : 'user';
+    const extra = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: 640, height: 480 } });
+    const track = extra.getVideoTracks()[0];
+    const old = localStream.getVideoTracks()[0];
+    localStream.removeTrack(old); old.stop();
+    localStream.addTrack(track);
+    replaceVideoTrack(track);
+  } catch { alert('Other camera not available on this phone.'); }
+};
+$('filterBtn').onclick = () => {
+  const modes = ['none', 'blur', 'warm', 'bw'];
+  filterMode = modes[(modes.indexOf(filterMode) + 1) % modes.length];
+  $('filterBtn').classList.toggle('active', filterMode !== 'none');
+  $('callStatus').textContent = 'Background/filter: ' + filterMode;
+  cancelAnimationFrame(filterRaf);
+  if (!localStream || !localStream.getVideoTracks().length) return;
+  const srcTrack = localStream.getVideoTracks()[0];
+  if (filterMode === 'none') { replaceVideoTrack(srcTrack); return; }
+  const video = document.createElement('video');
+  video.muted = true; video.playsInline = true;
+  video.srcObject = new MediaStream([srcTrack]);
+  video.play().catch(() => {});
+  const canvas = document.createElement('canvas');
+  canvas.width = 640; canvas.height = 480;
+  const ctx = canvas.getContext('2d');
+  const draw = () => {
+    if (filterMode === 'blur') {
+      ctx.filter = 'blur(18px)';
+      ctx.drawImage(video, -40, -40, 720, 560);
+      ctx.filter = 'none';
+      ctx.save();
+      ctx.beginPath(); ctx.ellipse(320, 240, 170, 220, 0, 0, 7); ctx.clip();
+      ctx.drawImage(video, 0, 0, 640, 480);
+      ctx.restore();
+    } else {
+      ctx.filter = filterMode === 'warm' ? 'sepia(.45) saturate(1.4)' : 'grayscale(1)';
+      ctx.drawImage(video, 0, 0, 640, 480);
+      ctx.filter = 'none';
+    }
+    filterRaf = requestAnimationFrame(draw);
+  };
+  draw();
+  const out = canvas.captureStream(24).getVideoTracks()[0];
+  if (out) replaceVideoTrack(out);
+};
+$('pipBtn').onclick = async () => {
+  const v = document.querySelector('#videoGrid .tile:not(.me) video') ||
+            document.querySelector('#tile-me video');
+  if (!v || !document.pictureInPictureEnabled || !v.requestPictureInPicture) {
+    alert('Picture-in-Picture is not supported in this browser.'); return;
+  }
+  try {
+    if (document.pictureInPictureElement) await document.exitPictureInPicture();
+    else await v.requestPictureInPicture();
+  } catch { alert('Picture-in-Picture could not start.'); }
+};
+$('screenBtn').onclick = async () => {
+  if (screenStream) {
+    screenStream.getTracks().forEach(t => t.stop()); screenStream = null;
+    const cam = localStream && localStream.getVideoTracks()[0];
+    if (cam) replaceVideoTrack(cam);
+    $('screenBtn').classList.remove('active');
+    $('callStatus').textContent = 'Screen sharing stopped';
+    return;
+  }
+  if (!navigator.mediaDevices.getDisplayMedia) {
+    alert('Screen sharing is not supported on this phone/browser (most phone browsers block it). Try a computer browser.');
+    return;
+  }
+  try {
+    screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+    const track = screenStream.getVideoTracks()[0];
+    track.onended = () => $('screenBtn').click();
+    replaceVideoTrack(track);
+    $('screenBtn').classList.add('active');
+    $('callStatus').textContent = 'Sharing your screen 🖥️';
+  } catch { alert('Screen sharing was cancelled or blocked.'); }
+};
+$('outputBtn').onclick = async () => {
+  const els = document.querySelectorAll('#videoGrid .tile:not(.me) video');
+  if (!els.length || !els[0].setSinkId || !navigator.mediaDevices.enumerateDevices) {
+    alert('This phone/browser does not let IR Call choose speaker/Bluetooth. Use the Speaker button or phone audio settings.');
+    return;
+  }
+  try {
+    await navigator.mediaDevices.getUserMedia({ audio: true }).then(s => s.getTracks().forEach(t => t.stop())).catch(() => {});
+    const outs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audiooutput');
+    if (!outs.length) { alert('No audio outputs found.'); return; }
+    let menu = document.getElementById('outputMenu');
+    if (!menu) { menu = document.createElement('div'); menu.id = 'outputMenu'; document.body.appendChild(menu); }
+    menu.innerHTML = '<div class="tools-card"><h3>Audio output</h3>' + outs.map((d, i) =>
+      `<button type="button" class="tools-row" data-out="${i}">🎧 ${esc(d.label || 'Output ' + (i + 1))}</button>`).join('') +
+      '<button type="button" class="ghost wide" id="outputClose">Close</button></div>';
+    menu.hidden = false;
+    menu.querySelectorAll('[data-out]').forEach(b => b.onclick = async () => {
+      const d = outs[+b.dataset.out];
+      for (const el of els) { try { await el.setSinkId(d.deviceId); } catch {} }
+      $('callStatus').textContent = 'Audio: ' + (d.label || 'output');
+      menu.hidden = true;
+    });
+    document.getElementById('outputClose').onclick = () => { menu.hidden = true; };
+  } catch (e) { alert('Audio output picker failed: ' + e.message); }
+};
+window.irCreateCallLink = async (video) => {
+  const code = Math.random().toString(36).slice(2, 8);
+  const link = 'https://ismailbd92.github.io/ir-call/?call=' + code +
+    '&host=' + encodeURIComponent(me.username || '') + (video ? '&video=1' : '');
+  localStorage.setItem('ir_call_link', code);
+  if (navigator.share) navigator.share({ title: 'IR Call link', text: 'Join my IR Call', url: link }).catch(() => {});
+  else { await navigator.clipboard.writeText(link).catch(() => {}); alert('Call link copied:\n' + link); }
+  return link;
+};
+$('callLinkBtn').onclick = () => window.irCreateCallLink(callVideo);
+// Join via call link after login
+window.irCheckCallLink = async () => {
+  const q = new URLSearchParams(location.search);
+  const code = q.get('call'), host = q.get('host');
+  if (!code || !host || !me) return;
+  history.replaceState({}, '', location.pathname);
+  if ((me.username || '').toLowerCase() === host.toLowerCase()) return;
+  if (!confirm('Join @' + host + "'s IR Call?")) return;
+  const { data } = await sb.rpc('search_profiles', { q: host });
+  const user = (data || []).find(u => (u.username || '').toLowerCase() === host.toLowerCase()) || (data || [])[0];
+  if (!user) { alert('Call link host not found.'); return; }
+  await signal(user.id, 'call-link-request', { code, video: q.get('video') === '1' });
+  alert('Request sent. Wait for @' + host + ' to accept — the call will ring here.');
+};
+const prevOnEnter = window.irOnEnter;
+window.irOnEnter = () => { if (prevOnEnter) prevOnEnter(); window.irCheckCallLink(); };
