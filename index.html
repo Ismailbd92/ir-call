@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>IR Call — Chat</title>
 <style>[hidden]{display:none!important}</style>
-<link rel="stylesheet" href="styles.css?v=49">
+<link rel="stylesheet" href="styles.css?v=50">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#ffffff">
 <meta name="mobile-web-app-capable" content="yes">
@@ -70,6 +70,7 @@
    <button id="useEmail" class="ghost wide" type="button">Use email code</button>
    <button id="googleLogin" class="google wide" type="button">Continue with Google</button>
    <p id="loginError" class="error"></p>
+   <button id="fixApp" class="linkbtn" type="button">App not opening? Tap here to fix</button>
   </div>
  </section>
 
@@ -541,15 +542,60 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="icons.js?v=49"></script>
-<script src="config.js?v=49"></script>
-<script src="app.js?v=49"></script>
-<script src="calls.js?v=49"></script>
-<script src="settings.js?v=49"></script>
-<script src="features.js?v=49"></script>
-<script src="tools.js?v=49"></script>
+<script src="icons.js?v=50"></script>
+<script src="config.js?v=50"></script>
+<script src="app.js?v=50"></script>
+<script src="calls.js?v=50"></script>
+<script src="settings.js?v=50"></script>
+<script src="features.js?v=50"></script>
+<script src="tools.js?v=50"></script>
 <script>
-if('serviceWorker' in navigator){let swReloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!swReloaded){swReloaded=true;location.reload();}});window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js?v=49').then(r=>{r.update();if(r.waiting)r.waiting.postMessage({type:'SKIP_WAITING'});r.addEventListener('updatefound',()=>{const w=r.installing;if(w)w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)w.postMessage({type:'SKIP_WAITING'});});});}).catch(()=>{});});}
+// "App not opening? Tap here to fix": clears the cached app files and
+// service worker (NOT the login), then reloads fresh from the server.
+(function(){
+  var b=document.getElementById('fixApp');
+  if(b)b.onclick=async function(){
+    b.disabled=true;b.textContent='Fixing… please wait';
+    try{
+      if('serviceWorker' in navigator){
+        var regs=await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map(function(r){return r.unregister();}));
+      }
+      if(window.caches){
+        var keys=await caches.keys();
+        await Promise.all(keys.map(function(k){return caches.delete(k);}));
+      }
+    }catch(e){}
+    location.replace(location.pathname+'?fresh='+Date.now());
+  };
+})();
+if('serviceWorker' in navigator){
+  // Reload once when a NEW version takes over — never on first install,
+  // and never twice in a row (a reload loop looks like "app won't open").
+  var hadController=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange',function(){
+    if(!hadController)return;
+    try{
+      var last=Number(sessionStorage.getItem('ir_sw_reload')||0);
+      if(Date.now()-last<60000)return;
+      sessionStorage.setItem('ir_sw_reload',String(Date.now()));
+    }catch(e){}
+    location.reload();
+  });
+  window.addEventListener('load',function(){
+    navigator.serviceWorker.register('sw.js?v=50').then(function(r){
+      r.update();
+      if(r.waiting)r.waiting.postMessage({type:'SKIP_WAITING'});
+      r.addEventListener('updatefound',function(){
+        var w=r.installing;
+        if(w)w.addEventListener('statechange',function(){
+          if(w.state==='installed'&&navigator.serviceWorker.controller)
+            w.postMessage({type:'SKIP_WAITING'});
+        });
+      });
+    }).catch(function(){});
+  });
+}
 </script>
 </body>
 </html>

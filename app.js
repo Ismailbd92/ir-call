@@ -23,6 +23,17 @@ let currentChat = null;   // open conversation
 let currentChannel = null;// open channel (posts shown in the chat pane)
 let entered = false;
 
+// Never hang forever on a slow/stuck network call while entering the
+// app: after `ms`, reject so the user sees a message and can retry
+// instead of staring at the login screen ("app won't open").
+function withTimeout(promise, ms, message) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) =>
+      setTimeout(() => reject(new Error(message)), ms))
+  ]);
+}
+
 function showError(e) { $('error').textContent = (e && e.message) || String(e); }
 function nameOf(u) { return u ? (u.display_name || u.username || 'User') : 'User'; }
 function isOnline(u) {
@@ -254,7 +265,9 @@ $('phoneSubmit').onclick = async () => {
   $('phoneSubmit').disabled = true;
   try {
     // 1) Existing account? Log in.
-    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    const { data, error } = await withTimeout(
+      sb.auth.signInWithPassword({ email, password }), 20000,
+      'Internet is slow. Please check your connection and tap Continue again.');
     if (!error && data.user) { enter(data.user); return; }
     if (error && /confirm/i.test(error.message || '')) {
       $('loginError').textContent = 'Login is not ready yet. Please try again shortly.';
@@ -396,7 +409,8 @@ async function enter(user) {
   if (entered) return;
   entered = true;
   try {
-    me = await ensureProfile(user);
+    me = await withTimeout(ensureProfile(user), 15000,
+      'Internet is slow. Please check your connection and tap Continue again.');
   } catch (e) {
     entered = false;
     $('loginError').textContent = e.message;
@@ -416,12 +430,15 @@ async function enter(user) {
   showTab('Chats');
   heartbeat();
   setInterval(heartbeat, 30000);
-  if (window.initSignaling) window.initSignaling();
-  subscribeRealtime();
-  await refresh();
+  // A broken/slow extra must never block entering the app.
+  try { if (window.initSignaling) window.initSignaling(); } catch {}
+  try { subscribeRealtime(); } catch {}
+  try {
+    await withTimeout(refresh(), 20000, 'slow');
+  } catch { /* chats load again on next refresh; app stays open */ }
   if (!currentChat && !currentChannel) showTab(currentTab, { fromPop: true });
-  loadStoriesChannels();
-  if (window.irOnEnter) irOnEnter();
+  try { loadStoriesChannels(); } catch {}
+  try { if (window.irOnEnter) irOnEnter(); } catch {}
 }
 
 function myPhoto() {
@@ -450,8 +467,14 @@ async function heartbeat() {
   await sb.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', me.id);
 }
 
-sb.auth.getSession().then(({ data }) => {
+withTimeout(sb.auth.getSession(), 15000, 'slow').then(({ data }) => {
   if (data.session && data.session.user) enter(data.session.user);
+}).catch(() => {
+  // Session check stuck (slow network): stay on login, user can log in
+  // manually; onAuthStateChange still enters if a session arrives.
+  if (!entered)
+    $('loginError').textContent =
+      'Internet is slow. Please write your number and password and tap Continue.';
 });
 sb.auth.onAuthStateChange((_event, session) => {
   if (session && session.user && !entered) enter(session.user);
