@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>IR Call — Chat</title>
 <style>[hidden]{display:none!important}</style>
-<link rel="stylesheet" href="styles.css?v=51">
+<link rel="stylesheet" href="styles.css?v=52">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#ffffff">
 <meta name="mobile-web-app-capable" content="yes">
@@ -16,6 +16,46 @@
 <link rel="icon" type="image/png" href="icon-192.png">
 </head>
 <body>
+<div id="irSplash" style="position:fixed;inset:0;background:#0b7a6e;z-index:99998;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;font-family:-apple-system,sans-serif;color:#fff">
+ <div style="font-size:34px;font-weight:800">IR Call</div>
+ <div id="irSplashMsg" style="font-size:16px;opacity:.92">Loading…</div>
+ <button id="irSplashFix" hidden style="background:#fff;color:#0b7a6e;border:0;border-radius:24px;padding:16px 32px;font-size:18px;font-weight:700">Fix and open IR Call</button>
+ <div style="font-size:12px;opacity:.75">v52</div>
+</div>
+<script>
+// Inline boot guard (v52): runs before any external file, so the screen
+// is never blank. If app.js does not start in 6s, clear the old service
+// worker/caches once and reload fresh; if that already happened, show
+// the fix button + the error instead of looping.
+window.__irBoot=false;window.__irErr='';
+window.addEventListener('error',function(e){if(!window.__irErr)window.__irErr=(e&&e.message)||'script error';},true);
+(function(){
+  function fix(clearLogin){
+    var done=false;
+    var go=function(){if(done)return;done=true;location.replace(location.pathname+'?fresh='+Date.now());};
+    try{
+      if(clearLogin){for(var i=localStorage.length-1;i>=0;i--){var k=localStorage.key(i);if(k&&k.indexOf('sb-')===0)localStorage.removeItem(k);}}
+    }catch(e){}
+    var jobs=[];
+    try{if('serviceWorker' in navigator)jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}));}catch(e){}
+    try{if(window.caches)jobs.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}));}catch(e){}
+    Promise.all(jobs).then(go,go);setTimeout(go,3000);
+  }
+  window.__irFix=fix;
+  var t=setInterval(function(){
+    if(window.__irBoot){clearInterval(t);var sp=document.getElementById('irSplash');if(sp)sp.remove();}
+  },200);
+  setTimeout(function(){
+    if(window.__irBoot)return;
+    var already=false;
+    try{already=sessionStorage.getItem('ir_autofix52')==='1';sessionStorage.setItem('ir_autofix52','1');}catch(e){}
+    if(!already&&location.search.indexOf('fresh=')<0){fix(false);return;}
+    var m=document.getElementById('irSplashMsg'),b=document.getElementById('irSplashFix');
+    if(m)m.textContent='The app did not start.'+(window.__irErr?' ('+window.__irErr+')':'')+' Tap below to fix it.';
+    if(b){b.hidden=false;b.onclick=function(){b.disabled=true;b.textContent='Fixing, please wait';fix(true);};}
+  },6000);
+})();
+</script>
 <main id="app">
  <!-- ===================== LOGIN ===================== -->
  <section id="login">
@@ -71,6 +111,7 @@
    <button id="googleLogin" class="google wide" type="button">Continue with Google</button>
    <p id="loginError" class="error"></p>
    <button id="fixApp" class="linkbtn" type="button">App not opening? Tap here to fix</button>
+   <p class="muted small center">v52</p>
   </div>
  </section>
 
@@ -541,90 +582,24 @@
  </div>
 </div>
 
+<script src="supabase.js?v=52"></script>
+<script src="icons.js?v=52"></script>
+<script src="config.js?v=52"></script>
+<script src="app.js?v=52"></script>
+<script src="calls.js?v=52"></script>
+<script src="settings.js?v=52"></script>
+<script src="features.js?v=52"></script>
+<script src="tools.js?v=52"></script>
 <script>
-// Boot watchdog (v51): if the app code did not start within 7 seconds
-// (stale cache, broken service worker, blocked script), show one big
-// fix button instead of a dead login screen. Works with no other code.
-window.__irBoot=false;
-setTimeout(function(){
-  if(window.__irBoot)return;
-  var o=document.createElement('div');
-  o.setAttribute('style','position:fixed;inset:0;background:#fff;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;font-family:sans-serif');
-  o.innerHTML='<div style="font-size:28px;font-weight:700;color:#0b7a6e">IR Call</div>'+
-    '<p style="color:#333;max-width:320px">The app did not start. Tap the button below to fix it and open fresh.</p>'+
-    '<button id="irBootFix" style="background:#0b7a6e;color:#fff;border:0;border-radius:24px;padding:16px 32px;font-size:18px;font-weight:600">Fix and open IR Call</button>';
-  document.body.appendChild(o);
-  document.getElementById('irBootFix').onclick=async function(){
-    this.disabled=true;this.textContent='Fixing… please wait';
-    try{
-      if('serviceWorker' in navigator){
-        var regs=await navigator.serviceWorker.getRegistrations();
-        await Promise.all(regs.map(function(r){return r.unregister();}));
-      }
-      if(window.caches){
-        var keys=await caches.keys();
-        await Promise.all(keys.map(function(k){return caches.delete(k);}));
-      }
-    }catch(e){}
-    location.replace(location.pathname+'?fresh='+Date.now());
-  };
-},7000);
-</script>
-<script src="supabase.js?v=51"></script>
-<script src="icons.js?v=51"></script>
-<script src="config.js?v=51"></script>
-<script src="app.js?v=51"></script>
-<script src="calls.js?v=51"></script>
-<script src="settings.js?v=51"></script>
-<script src="features.js?v=51"></script>
-<script src="tools.js?v=51"></script>
-<script>
-// "App not opening? Tap here to fix": clears the cached app files and
-// service worker (NOT the login), then reloads fresh from the server.
-(function(){
-  var b=document.getElementById('fixApp');
-  if(b)b.onclick=async function(){
-    b.disabled=true;b.textContent='Fixing… please wait';
-    try{
-      if('serviceWorker' in navigator){
-        var regs=await navigator.serviceWorker.getRegistrations();
-        await Promise.all(regs.map(function(r){return r.unregister();}));
-      }
-      if(window.caches){
-        var keys=await caches.keys();
-        await Promise.all(keys.map(function(k){return caches.delete(k);}));
-      }
-    }catch(e){}
-    location.replace(location.pathname+'?fresh='+Date.now());
-  };
-})();
+(function(){var b=document.getElementById('fixApp');if(b)b.onclick=function(){b.disabled=true;b.textContent='Fixing, please wait';window.__irFix(true);};})();
+// v52: no service worker anymore (it trapped phones on old cached
+// versions = blank screen). Unregister any old one and drop its caches.
 if('serviceWorker' in navigator){
-  // Reload once when a NEW version takes over — never on first install,
-  // and never twice in a row (a reload loop looks like "app won't open").
-  var hadController=!!navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener('controllerchange',function(){
-    if(!hadController)return;
-    try{
-      var last=Number(sessionStorage.getItem('ir_sw_reload')||0);
-      if(Date.now()-last<60000)return;
-      sessionStorage.setItem('ir_sw_reload',String(Date.now()));
-    }catch(e){}
-    location.reload();
-  });
-  window.addEventListener('load',function(){
-    navigator.serviceWorker.register('sw.js?v=51').then(function(r){
-      r.update();
-      if(r.waiting)r.waiting.postMessage({type:'SKIP_WAITING'});
-      r.addEventListener('updatefound',function(){
-        var w=r.installing;
-        if(w)w.addEventListener('statechange',function(){
-          if(w.state==='installed'&&navigator.serviceWorker.controller)
-            w.postMessage({type:'SKIP_WAITING'});
-        });
-      });
-    }).catch(function(){});
-  });
+  navigator.serviceWorker.getRegistrations().then(function(rs){
+    rs.forEach(function(r){r.unregister();});
+  }).catch(function(){});
 }
+if(window.caches){caches.keys().then(function(ks){ks.forEach(function(k){caches.delete(k);});}).catch(function(){});}
 </script>
 </body>
 </html>

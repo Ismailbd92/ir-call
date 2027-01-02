@@ -442,6 +442,24 @@ async function enter(user) {
   }
   // Every load/login starts on the Chats list: never auto-open a
   // chat/channel/profile, whatever state the page was restored in.
+  try { enterUi(); } catch (e) {
+    // Never leave a blank white screen: back to login with a message.
+    entered = false;
+    setShown($('main'), false);
+    setShown($('login'), true, 'flex');
+    $('loginError').textContent = 'Something went wrong opening the app. Please tap Continue again.';
+    return;
+  }
+  try { if (window.initSignaling) window.initSignaling(); } catch {}
+  try { subscribeRealtime(); } catch {}
+  try {
+    await withTimeout(refresh(), 20000, 'slow');
+  } catch { /* chats load again on next refresh; app stays open */ }
+  if (!currentChat && !currentChannel) showTab(currentTab, { fromPop: true });
+  try { loadStoriesChannels(); } catch {}
+  try { if (window.irOnEnter) irOnEnter(); } catch {}
+}
+function enterUi() {
   closeChatPane();
   history.replaceState({ view: 'Chats', chat: false }, '');
   setShown($('login'), false);
@@ -454,15 +472,6 @@ async function enter(user) {
   showTab('Chats');
   heartbeat();
   setInterval(heartbeat, 30000);
-  // A broken/slow extra must never block entering the app.
-  try { if (window.initSignaling) window.initSignaling(); } catch {}
-  try { subscribeRealtime(); } catch {}
-  try {
-    await withTimeout(refresh(), 20000, 'slow');
-  } catch { /* chats load again on next refresh; app stays open */ }
-  if (!currentChat && !currentChannel) showTab(currentTab, { fromPop: true });
-  try { loadStoriesChannels(); } catch {}
-  try { if (window.irOnEnter) irOnEnter(); } catch {}
 }
 
 function myPhoto() {
