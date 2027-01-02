@@ -996,8 +996,16 @@ const IR_FILTERS = [
   { id: 'vivid',  name: 'Vivid',  css: 'saturate(1.55) contrast(1.12)',          sw: 'linear-gradient(135deg,#37c978,#1f7ae0)' },
   { id: 'soft',   name: 'Soft',   css: 'brightness(1.1) contrast(.92) saturate(1.1)', sw: 'linear-gradient(135deg,#f6d5e0,#c9a7eb)' },
   { id: 'bw',     name: 'B&W',    css: 'grayscale(1) contrast(1.08)',            sw: 'linear-gradient(135deg,#e8e8e8,#555)' },
+  { id: 'glow',   name: 'Glow',   css: 'brightness(1.22) saturate(1.3) contrast(.95)', sw: 'linear-gradient(135deg,#fff3c4,#ffb84d)', tab: 'effects' },
+  { id: 'cool',   name: 'Cool',   css: 'hue-rotate(18deg) saturate(1.2) brightness(1.05)', sw: 'linear-gradient(135deg,#a8e6ff,#3a7bd5)', tab: 'effects' },
+  { id: 'mono',   name: 'Mono',   css: 'grayscale(1) brightness(1.1) contrast(1.15)', sw: 'linear-gradient(135deg,#f5f5f5,#222)', tab: 'effects' },
+  { id: 'sepia',  name: 'Sepia',  css: 'sepia(.75) contrast(1.05)',             sw: 'linear-gradient(135deg,#e8c39e,#8b5a2b)', tab: 'effects' },
+  { id: 'bgblur', name: 'Blur',   css: 'blur(14px)',                            sw: 'linear-gradient(135deg,#cfe8d8,#7fb69e)', tab: 'background' },
+  { id: 'bgdim',  name: 'Dim',    css: 'brightness(.72)',                       sw: 'linear-gradient(135deg,#4a5568,#1a202c)', tab: 'background' },
+  { id: 'bggreen',name: 'Green',  css: 'none', tint: 'rgba(0,150,90,.28)',      sw: 'linear-gradient(135deg,#34d399,#065f46)', tab: 'background' },
+  { id: 'bgblue', name: 'Blue',   css: 'none', tint: 'rgba(30,100,220,.28)',    sw: 'linear-gradient(135deg,#60a5fa,#1e3a8a)', tab: 'background' },
 ];
-let filterOutTrack = null;
+let filterOutTrack = null, filterLightOn = false;
 function stopFilterTrack() {
   cancelAnimationFrame(filterRaf); filterRaf = null;
   if (filterOutTrack) { try { filterOutTrack.stop(); } catch {} filterOutTrack = null; }
@@ -1012,7 +1020,7 @@ function applyFilter(mode) {
     return;
   }
   const srcTrack = localStream.getVideoTracks()[0];
-  if (mode === 'none') { replaceVideoTrack(srcTrack); $('callStatus').textContent = 'Filter: Normal'; return; }
+  if (mode === 'none' && !filterLightOn) { replaceVideoTrack(srcTrack); $('callStatus').textContent = 'Filter: Normal'; return; }
   const def = IR_FILTERS.find(f => f.id === mode) || IR_FILTERS[0];
   const video = document.createElement('video');
   video.muted = true; video.playsInline = true;
@@ -1032,9 +1040,10 @@ function applyFilter(mode) {
   const draw = () => {
     if (filterMode !== mode) return;
     if (video.videoWidth && (canvas.width === 0 || Math.abs(canvas.width / canvas.height - video.videoWidth / video.videoHeight) > 0.02)) sizeCanvas();
-    ctx.filter = def.css;
+    ctx.filter = (def.css === 'none' ? '' : def.css + ' ') + (filterLightOn ? 'brightness(1.28)' : '') || 'none';
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height); // full frame, no zoom/crop
     ctx.filter = 'none';
+    if (def.tint) { ctx.fillStyle = def.tint; ctx.fillRect(0, 0, canvas.width, canvas.height); }
     filterRaf = requestAnimationFrame(draw);
   };
   draw();

@@ -1153,3 +1153,24 @@ body.dark button.item,body.dark .nc-row{background:#111b21}
 .tile-avatar{font-size:84px;color:#fff}
 .tile-avatar[hidden]{display:none!important}
 #callArea.audio-mode #callAvatar{background:linear-gradient(160deg,#f4a7c3,#d6336c)!important;color:#fff}
+
+/* v58 filter screen */
+#filterScreen{position:fixed;inset:0;z-index:140;background:#0b141a;color:#e9edef;display:flex;flex-direction:column;padding:calc(10px + env(safe-area-inset-top,0px)) 14px calc(12px + env(safe-area-inset-bottom,0px))}
+#filterScreen[hidden]{display:none!important}
+.fs-top{display:flex;align-items:center;gap:10px}
+.fs-spacer{flex:1}
+.fs-top button{width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.14);color:#fff;font-size:20px;cursor:pointer}
+.fs-top button.on{background:#f5c542;color:#111}
+#fsBack{background:none;font-size:26px}
+.fs-preview{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;padding:14px 6px 6px}
+#fsVideo{max-width:100%;max-height:100%;width:auto;height:100%;aspect-ratio:3/4;object-fit:cover;border-radius:22px;background:#000}
+.fs-label{align-self:center;background:rgba(255,255,255,.16);padding:5px 16px;border-radius:999px;font-size:14px;margin:8px 0 12px}
+.fs-row{display:flex;gap:16px;overflow-x:auto;padding:6px 4px 12px;justify-content:flex-start}
+.fs-opt{background:none;border:0;color:#e9edef;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;flex:none}
+.fs-circle{width:62px;height:62px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:30px;color:#fff;box-shadow:inset 0 0 0 2px rgba(255,255,255,.25)}
+.fs-opt.sel .fs-circle{box-shadow:0 0 0 3px #0b141a,0 0 0 6px #fff}
+.fs-opt small{font-size:12.5px}
+.fs-tabs{display:flex;align-items:center;gap:6px;border-top:1px solid rgba(255,255,255,.14);padding-top:10px}
+.fs-tabs button{background:none;border:0;color:#aebac1;font-size:16px;padding:8px 12px;cursor:pointer;border-radius:999px}
+.fs-tabs button.sel{color:#fff;font-weight:700;background:rgba(255,255,255,.14)}
+#fsFlip2{margin-left:auto;font-size:20px}
