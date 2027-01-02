@@ -1051,19 +1051,91 @@ function applyFilter(mode) {
   if (out) { filterOutTrack = out; replaceVideoTrack(out); }
   $('callStatus').textContent = 'Filter: ' + def.name;
 }
-$('filterBtn').onclick = () => {
-  let menu = document.getElementById('filterMenu');
-  if (!menu) { menu = document.createElement('div'); menu.id = 'filterMenu'; document.body.appendChild(menu); }
-  menu.innerHTML = '<div class="tools-card"><h3>Video filter</h3><div class="filter-grid">' +
-    IR_FILTERS.map(f => `<button type="button" class="filter-chip${f.id === filterMode ? ' sel' : ''}" data-filter="${f.id}"><span class="filter-sw" style="background:${f.sw}"></span>${f.name}</button>`).join('') +
-    '</div><button type="button" class="ghost wide" id="filterClose">Close</button></div>';
-  menu.hidden = false;
-  menu.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => {
-    applyFilter(b.dataset.filter);
-    menu.querySelectorAll('.filter-chip').forEach(c => c.classList.toggle('sel', c === b));
+// Filter screen (reference layout, own code/icons)
+let filterTab = 'filters';
+function openFilterScreen() {
+  let scr = document.getElementById('filterScreen');
+  if (!scr) {
+    scr = document.createElement('div'); scr.id = 'filterScreen';
+    scr.innerHTML = `
+      <div class="fs-top">
+        <button type="button" id="fsBack" aria-label="Back">←</button>
+        <span class="fs-spacer"></span>
+        <button type="button" id="fsFlip" aria-label="Flip camera">🔄</button>
+        <button type="button" id="fsLight" aria-label="Light">💡</button>
+        <button type="button" id="fsEffects" aria-label="Effects">🎭</button>
+      </div>
+      <div class="fs-preview"><video id="fsVideo" autoplay playsinline muted></video></div>
+      <div class="fs-label" id="fsLabel">None</div>
+      <div class="fs-row" id="fsRow"></div>
+      <div class="fs-tabs">
+        <button type="button" data-tab="effects">Effects</button>
+        <button type="button" data-tab="filters">Filters</button>
+        <button type="button" data-tab="background">Background</button>
+        <button type="button" id="fsFlip2" aria-label="Flip camera">🔄</button>
+      </div>`;
+    document.body.appendChild(scr);
+    scr.querySelector('#fsBack').onclick = () => { scr.hidden = true; };
+    const doFlip = async () => { $('flipBtn').click(); setTimeout(paintFilterScreen, 500); };
+    scr.querySelector('#fsFlip').onclick = doFlip;
+    scr.querySelector('#fsFlip2').onclick = doFlip;
+    scr.querySelector('#fsLight').onclick = () => {
+      filterLightOn = !filterLightOn;
+      scr.querySelector('#fsLight').classList.toggle('on', filterLightOn);
+      applyFilter(filterMode); setTimeout(paintFilterScreen, 200);
+    };
+    scr.querySelector('#fsEffects').onclick = () => { filterTab = 'effects'; paintFilterScreen(); };
+    scr.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { filterTab = b.dataset.tab; paintFilterScreen(); });
+  }
+  scr.hidden = false;
+  paintFilterScreen();
+}
+function paintFilterScreen() {
+  const scr = document.getElementById('filterScreen'); if (!scr || scr.hidden) return;
+  const meV = document.querySelector('#tile-me video');
+  const pv = scr.querySelector('#fsVideo');
+  if (meV && pv.srcObject !== meV.srcObject) pv.srcObject = meV.srcObject;
+  pv.style.transform = facing === 'user' ? 'scaleX(-1)' : 'none';
+  if (pv.play) pv.play().catch(() => {});
+  const cur = IR_FILTERS.find(f => f.id === filterMode);
+  scr.querySelector('#fsLabel').textContent = filterMode === 'none' ? 'None' : (cur ? cur.name : 'None');
+  scr.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('sel', b.dataset.tab === filterTab));
+  const items = IR_FILTERS.filter(f => filterTab === 'filters' ? !f.tab : (f.id === 'none' || f.tab === filterTab));
+  const row = scr.querySelector('#fsRow');
+  row.innerHTML = items.map(f =>
+    `<button type="button" class="fs-opt${f.id === filterMode ? ' sel' : ''}" data-f="${f.id}" aria-label="${f.name}"><span class="fs-circle" style="background:${f.sw}">${f.id === 'none' ? '⊖' : ''}</span><small>${f.id === 'none' ? 'None' : f.name}</small></button>`).join('');
+  row.querySelectorAll('[data-f]').forEach(b => b.onclick = () => {
+    applyFilter(b.dataset.f);
+    setTimeout(paintFilterScreen, 200);
   });
-  document.getElementById('filterClose').onclick = () => { menu.hidden = true; };
-  menu.onclick = e => { if (e.target === menu) menu.hidden = true; };
+}
+$('filterBtn').onclick = () => {
+  if (!localStream || !localStream.getVideoTracks().length) { irToast('Filter works in a video call.'); return; }
+  openFilterScreen();
+};
+$('screenBtn').onclick = async () => {
+  if (screenStream) {
+    screenStream.getTracks().forEach(t => t.stop()); screenStream = null;
+    const cam = localStream && localStream.getVideoTracks()[0];
+    if (cam && filterMode !== 'none') applyFilter(filterMode);
+    else if (cam) replaceVideoTrack(cam);
+    $('screenBtn').classList.remove('active');
+    $('callStatus').textContent = 'Screen sharing stopped';
+    return;
+  }
+  if (!navigator.mediaDevices.getDisplayMedia) {
+    irToast('Screen sharing works on a computer browser.');
+    return;
+  }
+  try {
+    screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+    stopFilterTrack();
+    const track = screenStream.getVideoTracks()[0];
+    track.onended = () => $('screenBtn').click();
+    replaceVideoTrack(track);
+    $('screenBtn').classList.add('active');
+    $('callStatus').textContent = 'Sharing your screen';
+  } catch { irToast('Screen sharing was cancelled or blocked.'); }
 };
 window.irCreateCallLink = async (video) => {
   const code = Math.random().toString(36).slice(2, 8);
