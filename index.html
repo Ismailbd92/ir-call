@@ -20,10 +20,10 @@
  <div style="font-size:34px;font-weight:800">IR Call</div>
  <div id="irSplashMsg" style="font-size:16px;opacity:.92">Loading…</div>
  <button id="irSplashFix" hidden style="background:#fff;color:#0b7a6e;border:0;border-radius:24px;padding:16px 32px;font-size:18px;font-weight:700">Fix and open IR Call</button>
- <div style="font-size:12px;opacity:.75">v54</div>
+ <div style="font-size:12px;opacity:.75">v55</div>
 </div>
 <script>
-// Inline boot guard (v54): runs before any external file, so the screen
+// Inline boot guard (v55): runs before any external file, so the screen
 // is never blank. If app.js does not start in 6s, clear the old service
 // worker/caches once and reload fresh; if that already happened, show
 // the fix button + the error instead of looping.
@@ -111,7 +111,7 @@ window.addEventListener('error',function(e){if(!window.__irErr)window.__irErr=(e
    <button id="googleLogin" class="google wide" type="button">Continue with Google</button>
    <p id="loginError" class="error"></p>
    <button id="fixApp" class="linkbtn" type="button">App not opening? Tap here to fix</button>
-   <p class="muted small center">v54</p>
+   <p class="muted small center">v55</p>
   </div>
  </section>
 
@@ -529,31 +529,20 @@ window.addEventListener('error',function(e){if(!window.__irErr)window.__irErr=(e
  <header id="callTopBar">
   <button id="callMinBtn" class="call-top-btn" type="button" aria-label="Minimize call"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 9l7 7 7-7"/></svg></button>
   <div class="call-top-text"><div id="callName">Call</div><div id="callStatus">Ringing…</div><div id="callTimer" hidden>00:00</div></div>
-  <button id="callAddTopBtn" class="call-top-btn" type="button" aria-label="Add person"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M11 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm-7 8c0-2.7 3.1-4 7-4 1 0 2 .1 2.8.3A7 7 0 0 0 12.5 20H4zm14-11h2v3h3v2h-3v3h-2v-3h-3v-2h3z"/></svg></button>
+  <span></span>
  </header>
  <div id="callInfo">
   <div id="callAvatar" class="avatar call-avatar">?</div>
  </div>
  <button id="callMini" type="button" hidden aria-label="Back to call">📞 <span id="callMiniName">Call</span> · tap to open</button>
- <div id="addPicker" hidden>
-  <div class="add-card">
-   <h3>Add to call</h3>
-   <div id="addList"></div>
-   <button id="addClose" class="ghost wide" type="button">Close</button>
-  </div>
- </div>
  <div class="call-controls" id="callPanel">
   <div class="ctl"><button id="muteBtn" class="ctlbtn" type="button" aria-label="Mute"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-2.1A7 7 0 0 0 19 12h-2z"/></svg></button><span>Mute</span></div>
   <div class="ctl"><button id="camBtn" class="ctlbtn" type="button" aria-label="Video"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z"/></svg></button><span>Video</span></div>
   <div class="ctl"><button id="speakerBtn" class="ctlbtn" type="button" aria-label="Speaker"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg></button><span id="speakerLabel">Speaker</span></div>
-  <div class="ctl"><button id="addBtn" class="ctlbtn" type="button" aria-label="Add participant"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M15 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm-9 8c0-2.7 4-4 9-4 1.2 0 2.3.1 3.3.3A6.9 6.9 0 0 0 17 20H6zm13-9h2v3h3v2h-3v3h-2v-3h-3v-2h3z" transform="translate(-1 0)"/></svg></button><span>Add</span></div>
   <div class="ctl"><button id="holdBtn" class="ctlbtn" type="button" aria-label="Hold">⏸</button><span>Hold</span></div>
-  <div class="ctl"><button id="flipBtn" class="ctlbtn" type="button" aria-label="Flip camera"><span class="ir-ic" data-ic="flip"></span></button><span>Flip</span></div>
-  <div class="ctl"><button id="filterBtn" class="ctlbtn" type="button" aria-label="Background filter"><span class="ir-ic" data-ic="filter"></span></button><span>Filter</span></div>
-  <div class="ctl"><button id="pipBtn" class="ctlbtn" type="button" aria-label="Picture in picture"><span class="ir-ic" data-ic="image"></span></button><span>PiP</span></div>
+  <div class="ctl"><button id="flipBtn" class="ctlbtn" type="button" aria-label="Flip camera"><span class="ir-ic" data-ic="flip"></span></button><span>Flip camera</span></div>
+  <div class="ctl"><button id="filterBtn" class="ctlbtn" type="button" aria-label="Video filter"><span class="ir-ic" data-ic="filter"></span></button><span>Filter</span></div>
   <div class="ctl"><button id="screenBtn" class="ctlbtn" type="button" aria-label="Share screen"><span class="ir-ic" data-ic="screen"></span></button><span>Share</span></div>
-  <div class="ctl"><button id="outputBtn" class="ctlbtn" type="button" aria-label="Audio output"><span class="ir-ic" data-ic="headphone"></span></button><span>Output</span></div>
-  <div class="ctl"><button id="callLinkBtn" class="ctlbtn" type="button" aria-label="Call link"><span class="ir-ic" data-ic="link"></span></button><span>Link</span></div>
   <div class="ctl ctl-more"><button id="moreCallBtn" class="ctlbtn" type="button" aria-label="More"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></button><span>More</span></div>
   <div class="ctl"><button id="endCallBtn" class="ctlbtn end" type="button" aria-label="End call"><svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.2.4 2.4.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z" transform="rotate(135 12 12)"/></svg></button><span>End</span></div>
  </div>
@@ -592,7 +581,7 @@ window.addEventListener('error',function(e){if(!window.__irErr)window.__irErr=(e
 <script src="tools.js?v=54"></script>
 <script>
 (function(){var b=document.getElementById('fixApp');if(b)b.onclick=function(){b.disabled=true;b.textContent='Fixing, please wait';window.__irFix(true);};})();
-// v54: no service worker anymore (it trapped phones on old cached
+// v55: no service worker anymore (it trapped phones on old cached
 // versions = blank screen). Unregister any old one and drop its caches.
 if('serviceWorker' in navigator){
   navigator.serviceWorker.getRegistrations().then(function(rs){

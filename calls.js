@@ -91,7 +91,6 @@ function hideCallScreen() {
   const area = $('callArea');
   area.hidden = true;
   area.style.display = 'none';
-  $('addPicker').hidden = true;
 }
 
 function refreshGridMode() {
@@ -107,6 +106,7 @@ function videoTile(id, label, stream, muted) {
     tile.className = 'tile' + (id === 'me' ? ' me' : '');
     tile.innerHTML = `<video autoplay playsinline ${muted ? 'muted' : ''}></video><span>${esc(label)}</span>` + (id === 'me' ? '<div class="pip-tools"><button type="button" aria-label="Flip camera" onclick="document.getElementById(\'flipBtn\').click()"><span class="ir-ic" data-ic="flip"></span></button><button type="button" aria-label="Filter" onclick="document.getElementById(\'filterBtn\').click()"><span class="ir-ic" data-ic="filter"></span></button></div>' : '');
     $('videoGrid').appendChild(tile);
+    if (id === 'me') makePreviewDraggable(tile);
   }
   const v = tile.querySelector('video');
   v.srcObject = stream;
@@ -120,6 +120,43 @@ function videoTile(id, label, stream, muted) {
     applySpeakerTo(v);
   }
   refreshGridMode();
+}
+
+// Own camera preview: tap = small/medium/large, drag = move it.
+function makePreviewDraggable(tile) {
+  if (tile.dataset.dragReady) return;
+  tile.dataset.dragReady = '1';
+  tile.style.touchAction = 'none';
+  const sizes = [[96,136],[144,204],[200,284]];
+  let sizeIdx = 0, startX = 0, startY = 0, origX = 0, origY = 0, moved = false;
+  tile.addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return;
+    const r = tile.getBoundingClientRect();
+    startX = e.clientX; startY = e.clientY; origX = r.left; origY = r.top; moved = false;
+    tile.setPointerCapture && e.pointerId !== undefined && tile.setPointerCapture(e.pointerId);
+  });
+  tile.addEventListener('pointermove', e => {
+    if (!startX && !startY) return;
+    const dx = e.clientX - startX, dy = e.clientY - startY;
+    if (Math.abs(dx) + Math.abs(dy) > 8) moved = true;
+    if (!moved) return;
+    const w = tile.offsetWidth, h = tile.offsetHeight;
+    const x = Math.min(Math.max(4, origX + dx), innerWidth - w - 4);
+    const y = Math.min(Math.max(4, origY + dy), innerHeight - h - 4);
+    tile.style.setProperty('left', x + 'px', 'important');
+    tile.style.setProperty('top', y + 'px', 'important');
+    tile.style.setProperty('right', 'auto', 'important');
+  });
+  tile.addEventListener('pointerup', e => {
+    if (e.target.closest('button')) return;
+    if (!moved && (startX || startY)) {
+      sizeIdx = (sizeIdx + 1) % sizes.length;
+      tile.style.setProperty('width', sizes[sizeIdx][0] + 'px', 'important');
+      tile.style.setProperty('height', sizes[sizeIdx][1] + 'px', 'important');
+    }
+    startX = 0; startY = 0; moved = false;
+  });
+  tile.addEventListener('pointercancel', () => { startX = 0; startY = 0; moved = false; });
 }
 
 function startTimer() {
@@ -528,7 +565,6 @@ async function addParticipant(user) {
   if (!inCall || callParticipants.includes(user.id)) return;
   callParticipants.push(user.id);
   callNames[user.id] = nameOf(user);
-  $('addPicker').hidden = true;
   $('callStatus').textContent = 'Adding ' + nameOf(user) + '…';
   if (!Object.keys(peers).length) startRing('outgoing');
   const payload = {
@@ -544,30 +580,6 @@ async function addParticipant(user) {
         .catch(() => {});
     }
   }
-}
-
-function openAddPicker() {
-  const list = $('addList');
-  const groupMembers = (currentChat && currentChat.type === 'group')
-    ? (currentChat.memberProfiles || []) : [];
-  const byId = {};
-  [...groupMembers, ...(friends || [])].forEach(u => { byId[u.id] = u; });
-  const candidates = Object.values(byId)
-    .filter(u => u.id !== me.id && !callParticipants.includes(u.id))
-    .sort((a, b) => groupMembers.some(g => g.id === b.id) - groupMembers.some(g => g.id === a.id));
-  list.innerHTML = candidates.length ? '' :
-    '<p class="empty">No friends to add. Add friends in Contacts first.</p>';
-  candidates.forEach(u => {
-    const row = document.createElement('div');
-    row.className = 'item clickable';
-    row.innerHTML = `${avatarHtml(nameOf(u), isOnline(u))}
-      <span class="grow"><span class="name">${esc(nameOf(u))}</span>
-      <span class="preview" style="display:block">@${esc(u.username || '')}${groupMembers.some(g => g.id === u.id) ? ' · Group member' : ''}</span></span>
-      <button class="primary small" type="button">Add</button>`;
-    row.onclick = () => addParticipant(u);
-    list.appendChild(row);
-  });
-  $('addPicker').hidden = false;
 }
 
 function endCall(notify) {
@@ -716,8 +728,6 @@ $('speakerBtn').onclick = async () => {
   await applySpeaker();
   $('callStatus').textContent = speakerOn ? 'Speaker on 🔊' : 'Earpiece';
 };
-$('addBtn').onclick = openAddPicker;
-$('addClose').onclick = () => { $('addPicker').hidden = true; };
 
 $('acceptCall').onclick = async () => {
   if (pendingInvite && window.irLogCall) irLogCall({dir:'incoming',video:!!pendingInvite.payload.video,name:pendingInvite.fromName||'Friend',peerId:pendingInvite.from,convId:pendingInvite.conversationId,missed:false});
@@ -1023,66 +1033,6 @@ $('filterBtn').onclick = () => {
   document.getElementById('filterClose').onclick = () => { menu.hidden = true; };
   menu.onclick = e => { if (e.target === menu) menu.hidden = true; };
 };
-$('pipBtn').onclick = async () => {
-  const v = document.querySelector('#videoGrid .tile:not(.me) video') ||
-            document.querySelector('#tile-me video');
-  if (!v || !document.pictureInPictureEnabled || !v.requestPictureInPicture) {
-    irToast('Picture-in-Picture is not supported in this browser.'); return;
-  }
-  try {
-    if (document.pictureInPictureElement) await document.exitPictureInPicture();
-    else await v.requestPictureInPicture();
-  } catch { irToast('Picture-in-Picture could not start.'); }
-};
-$('screenBtn').onclick = async () => {
-  if (screenStream) {
-    screenStream.getTracks().forEach(t => t.stop()); screenStream = null;
-    const cam = localStream && localStream.getVideoTracks()[0];
-    if (cam && filterMode !== 'none') applyFilter(filterMode);
-    else if (cam) replaceVideoTrack(cam);
-    $('screenBtn').classList.remove('active');
-    $('callStatus').textContent = 'Screen sharing stopped';
-    return;
-  }
-  if (!navigator.mediaDevices.getDisplayMedia) {
-    irToast('Screen sharing works on a computer browser.');
-    return;
-  }
-  try {
-    screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
-    stopFilterTrack();
-    const track = screenStream.getVideoTracks()[0];
-    track.onended = () => $('screenBtn').click();
-    replaceVideoTrack(track);
-    $('screenBtn').classList.add('active');
-    $('callStatus').textContent = 'Sharing your screen';
-  } catch { irToast('Screen sharing was cancelled or blocked.'); }
-};
-$('outputBtn').onclick = async () => {
-  const els = document.querySelectorAll('#videoGrid .tile:not(.me) video');
-  if (!els.length || !els[0].setSinkId || !navigator.mediaDevices.enumerateDevices) {
-    irToast('Use the Speaker button or phone audio settings for speaker/Bluetooth.');
-    return;
-  }
-  try {
-    await navigator.mediaDevices.getUserMedia({ audio: true }).then(s => s.getTracks().forEach(t => t.stop())).catch(() => {});
-    const outs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audiooutput');
-    if (!outs.length) { irToast('No audio outputs found.'); return; }
-    let menu = document.getElementById('outputMenu');
-    if (!menu) { menu = document.createElement('div'); menu.id = 'outputMenu'; document.body.appendChild(menu); }
-    menu.innerHTML = '<div class="tools-card"><h3>Audio output</h3>' + outs.map((d, i) =>
-      `<button type="button" class="tools-row" data-out="${i}"><span class="ir-ic" data-ic="headphone"></span> ${esc(d.label || 'Output ' + (i + 1))}</button>`).join('') +
-      '<button type="button" class="ghost wide" id="outputClose">Close</button></div>';
-    menu.hidden = false;
-    menu.querySelectorAll('[data-out]').forEach(b => b.onclick = async () => {
-      const d = outs[+b.dataset.out];
-      for (const el of els) { try { await el.setSinkId(d.deviceId); } catch {} }
-      $('callStatus').textContent = 'Audio: ' + (d.label || 'output');
-      menu.hidden = true;
-    });
-    document.getElementById('outputClose').onclick = () => { menu.hidden = true; };
-  } catch (e) { irToast('Audio output picker failed.'); }
-};
 window.irCreateCallLink = async (video) => {
   const code = Math.random().toString(36).slice(2, 8);
   const link = 'https://ismailbd92.github.io/ir-call/?call=' + code +
@@ -1092,7 +1042,6 @@ window.irCreateCallLink = async (video) => {
   else { await navigator.clipboard.writeText(link).catch(() => {}); irToast('Call link copied'); }
   return link;
 };
-$('callLinkBtn').onclick = () => window.irCreateCallLink(callVideo);
 // Join via call link after login
 window.irCheckCallLink = async () => {
   const q = new URLSearchParams(location.search);
@@ -1119,10 +1068,9 @@ window.irOnEnter = () => { if (prevOnEnter) prevOnEnter(); window.irCheckCallLin
     area.classList.add('minimized'); mini.hidden=false;
   };
   mini.onclick=()=>{ area.classList.remove('minimized'); mini.hidden=true; };
-  document.getElementById('callAddTopBtn').onclick=()=>document.getElementById('addBtn').click();
   const sheet=document.getElementById('callMoreSheet');
   const extra=document.getElementById('callMoreExtra');
-  ['addBtn','holdBtn','flipBtn','filterBtn','pipBtn','outputBtn','callLinkBtn'].forEach(id=>{
+  ['holdBtn','flipBtn','filterBtn'].forEach(id=>{
     const b=document.getElementById(id); if(b&&b.parentElement) extra.appendChild(b.parentElement);
   });
   document.getElementById('moreCallBtn').onclick=()=>{ sheet.hidden=!sheet.hidden; };

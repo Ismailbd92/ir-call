@@ -1100,3 +1100,15 @@ body.dark button.item,body.dark .nc-row{background:#111b21}
 .filter-chip{display:flex;flex-direction:column;align-items:center;gap:7px;padding:12px 6px;border-radius:14px;border:2px solid transparent;background:rgba(127,127,127,.14);color:inherit;font-size:14px;cursor:pointer}
 .filter-chip.sel{border-color:#00a884}
 .filter-sw{width:52px;height:52px;border-radius:50%;display:block;box-shadow:inset 0 0 0 2px rgba(255,255,255,.35)}
+
+/* v55: simple bottom bar More/Speaker/Video/Mute/End.
+   Hold/Flip camera/Filter live in More; no Add/PiP/Output/Link. */
+#callPanel{display:grid!important;grid-template-columns:repeat(5,1fr);border-radius:30px;padding:12px 6px 10px}
+#callPanel .ctl-more{order:1!important}
+#callPanel .ctl:has(#speakerBtn){order:2!important}
+#callPanel .ctl:has(#camBtn){order:3!important}
+#callPanel .ctl:has(#muteBtn){order:4!important}
+#callPanel .ctl:has(#endCallBtn){order:5!important}
+#callPanel .ctl:has(#holdBtn),#callPanel .ctl:has(#flipBtn),#callPanel .ctl:has(#filterBtn),#callPanel .ctl:has(#screenBtn){display:none!important}
+#callMoreExtra{grid-template-columns:repeat(3,1fr)}
+#videoGrid .tile.me{cursor:pointer}
