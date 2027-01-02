@@ -1070,7 +1070,7 @@ window.irOnEnter = () => { if (prevOnEnter) prevOnEnter(); window.irCheckCallLin
   mini.onclick=()=>{ area.classList.remove('minimized'); mini.hidden=true; };
   const sheet=document.getElementById('callMoreSheet');
   const extra=document.getElementById('callMoreExtra');
-  ['holdBtn','flipBtn','filterBtn'].forEach(id=>{
+  ['holdBtn','filterBtn'].forEach(id=>{
     const b=document.getElementById(id); if(b&&b.parentElement) extra.appendChild(b.parentElement);
   });
   document.getElementById('moreCallBtn').onclick=()=>{ sheet.hidden=!sheet.hidden; };

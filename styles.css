@@ -1112,3 +1112,11 @@ body.dark button.item,body.dark .nc-row{background:#111b21}
 #callPanel .ctl:has(#holdBtn),#callPanel .ctl:has(#flipBtn),#callPanel .ctl:has(#filterBtn),#callPanel .ctl:has(#screenBtn){display:none!important}
 #callMoreExtra{grid-template-columns:repeat(3,1fr)}
 #videoGrid .tile.me{cursor:pointer}
+
+/* v56: Flip camera visible directly on call screen (bottom bar) */
+#callPanel{grid-template-columns:repeat(6,1fr)}
+#callPanel .ctl:has(#flipBtn){display:flex!important;order:3!important}
+#callPanel .ctl:has(#camBtn){order:4!important}
+#callPanel .ctl:has(#muteBtn){order:5!important}
+#callPanel .ctl:has(#endCallBtn){order:6!important}
+#callPanel .ctl>span{font-size:11.5px}
