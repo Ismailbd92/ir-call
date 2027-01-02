@@ -990,22 +990,108 @@ $('flipBtn').onclick = async () => {
 // (portrait on phones) and draws the full frame — no zoom, no crop,
 // no dark circle/vignette. Same track goes to preview and the peer.
 const IR_FILTERS = [
-  { id: 'none',   name: 'Normal', css: 'none',                                   sw: 'linear-gradient(135deg,#9db8a6,#5b7a68)' },
-  { id: 'bright', name: 'Bright', css: 'brightness(1.18) contrast(1.05)',        sw: 'linear-gradient(135deg,#ffe9b8,#f5c542)' },
-  { id: 'warm',   name: 'Warm',   css: 'sepia(.4) saturate(1.35) brightness(1.05)', sw: 'linear-gradient(135deg,#f2a65a,#c96f2e)' },
-  { id: 'vivid',  name: 'Vivid',  css: 'saturate(1.55) contrast(1.12)',          sw: 'linear-gradient(135deg,#37c978,#1f7ae0)' },
-  { id: 'soft',   name: 'Soft',   css: 'brightness(1.1) contrast(.92) saturate(1.1)', sw: 'linear-gradient(135deg,#f6d5e0,#c9a7eb)' },
-  { id: 'bw',     name: 'B&W',    css: 'grayscale(1) contrast(1.08)',            sw: 'linear-gradient(135deg,#e8e8e8,#555)' },
-  { id: 'glow',   name: 'Glow',   css: 'brightness(1.22) saturate(1.3) contrast(.95)', sw: 'linear-gradient(135deg,#fff3c4,#ffb84d)', tab: 'effects' },
-  { id: 'cool',   name: 'Cool',   css: 'hue-rotate(18deg) saturate(1.2) brightness(1.05)', sw: 'linear-gradient(135deg,#a8e6ff,#3a7bd5)', tab: 'effects' },
-  { id: 'mono',   name: 'Mono',   css: 'grayscale(1) brightness(1.1) contrast(1.15)', sw: 'linear-gradient(135deg,#f5f5f5,#222)', tab: 'effects' },
-  { id: 'sepia',  name: 'Sepia',  css: 'sepia(.75) contrast(1.05)',             sw: 'linear-gradient(135deg,#e8c39e,#8b5a2b)', tab: 'effects' },
-  { id: 'bgblur', name: 'Blur',   css: 'blur(14px)',                            sw: 'linear-gradient(135deg,#cfe8d8,#7fb69e)', tab: 'background' },
-  { id: 'bgdim',  name: 'Dim',    css: 'brightness(.72)',                       sw: 'linear-gradient(135deg,#4a5568,#1a202c)', tab: 'background' },
-  { id: 'bggreen',name: 'Green',  css: 'none', tint: 'rgba(0,150,90,.28)',      sw: 'linear-gradient(135deg,#34d399,#065f46)', tab: 'background' },
-  { id: 'bgblue', name: 'Blue',   css: 'none', tint: 'rgba(30,100,220,.28)',    sw: 'linear-gradient(135deg,#60a5fa,#1e3a8a)', tab: 'background' },
+  // Filters tab (colour only)
+  { id:'none', name:'None', css:'none', sw:'linear-gradient(135deg,#9db8a6,#5b7a68)' },
+  { id:'bright', name:'Bright', css:'brightness(1.18) contrast(1.05)', sw:'linear-gradient(135deg,#ffe9b8,#f5c542)' },
+  { id:'warm', name:'Warm', css:'sepia(.4) saturate(1.35) brightness(1.05)', sw:'linear-gradient(135deg,#f2a65a,#c96f2e)' },
+  { id:'cool', name:'Cool', css:'hue-rotate(18deg) saturate(1.2) brightness(1.05)', sw:'linear-gradient(135deg,#a8e6ff,#3a7bd5)' },
+  { id:'vivid', name:'Vivid', css:'saturate(1.55) contrast(1.12)', sw:'linear-gradient(135deg,#37c978,#1f7ae0)' },
+  { id:'soft', name:'Soft', css:'brightness(1.1) contrast(.92) saturate(1.1)', sw:'linear-gradient(135deg,#f6d5e0,#c9a7eb)' },
+  { id:'mono', name:'Mono', css:'grayscale(1) brightness(1.1) contrast(1.15)', sw:'linear-gradient(135deg,#f5f5f5,#222)' },
+  { id:'sepia', name:'Sepia', css:'sepia(.75) contrast(1.05)', sw:'linear-gradient(135deg,#e8c39e,#8b5a2b)' },
+  { id:'golden', name:'Golden', css:'sepia(.55) saturate(1.5) brightness(1.12) hue-rotate(-8deg)', sw:'linear-gradient(135deg,#ffd700,#b8860b)' },
+  { id:'rose', name:'Rose', css:'sepia(.3) hue-rotate(-22deg) saturate(1.45) brightness(1.08)', sw:'linear-gradient(135deg,#ffb6c9,#e75480)' },
+  { id:'ocean', name:'Ocean', css:'hue-rotate(28deg) saturate(1.35) brightness(1.02)', sw:'linear-gradient(135deg,#4fd1c5,#2563eb)' },
+  { id:'forest', name:'Forest', css:'hue-rotate(-18deg) saturate(1.4) contrast(1.05)', sw:'linear-gradient(135deg,#86efac,#166534)' },
+  { id:'sunset', name:'Sunset', css:'sepia(.45) hue-rotate(-16deg) saturate(1.6) brightness(1.06)', sw:'linear-gradient(135deg,#ffb347,#e94f37)' },
+  { id:'fresh', name:'Fresh', css:'brightness(1.14) saturate(1.25) contrast(1.02)', sw:'linear-gradient(135deg,#d9f99d,#22c55e)' },
+  { id:'vintage', name:'Vintage', css:'sepia(.6) contrast(.92) brightness(1.04) saturate(.85)', sw:'linear-gradient(135deg,#d6c7a8,#7c6a4f)' },
+  { id:'bw', name:'B&W', css:'grayscale(1) contrast(1.08)', sw:'linear-gradient(135deg,#e8e8e8,#555)' },
+  // Effects tab (light animated overlays drawn on the sent video)
+  { id:'fx-hearts', name:'Hearts', css:'brightness(1.06)', overlay:'hearts', tab:'effects', sw:'linear-gradient(135deg,#ffb6c9,#e11d48)' },
+  { id:'fx-stars', name:'Stars', css:'brightness(1.05)', overlay:'stars', tab:'effects', sw:'linear-gradient(135deg,#fef08a,#eab308)' },
+  { id:'fx-snow', name:'Snow', css:'brightness(1.08)', overlay:'snow', tab:'effects', sw:'linear-gradient(135deg,#f0f9ff,#7dd3fc)' },
+  { id:'fx-bubbles', name:'Bubbles', css:'saturate(1.2)', overlay:'bubbles', tab:'effects', sw:'linear-gradient(135deg,#bae6fd,#38bdf8)' },
+  { id:'fx-petals', name:'Petals', css:'sepia(.2) saturate(1.3)', overlay:'petals', tab:'effects', sw:'linear-gradient(135deg,#fbcfe8,#ec4899)' },
+  { id:'fx-confetti', name:'Confetti', css:'saturate(1.35)', overlay:'confetti', tab:'effects', sw:'linear-gradient(135deg,#fca5a5,#facc15 50%,#4ade80)' },
+  { id:'fx-sparkle', name:'Sparkle', css:'brightness(1.16) saturate(1.2)', overlay:'sparkle', tab:'effects', sw:'linear-gradient(135deg,#fff7cc,#f59e0b)' },
+  { id:'fx-fireflies', name:'Fireflies', css:'brightness(.98) saturate(1.25)', overlay:'fireflies', tab:'effects', sw:'linear-gradient(135deg,#365314,#a3e635)' },
+  { id:'fx-glow', name:'Glow', css:'brightness(1.22) saturate(1.3) contrast(.95)', tab:'effects', sw:'linear-gradient(135deg,#fff3c4,#ffb84d)' },
+  // Background tab (blur / colour / gradient mood over full frame)
+  { id:'bgblur', name:'Blur', css:'blur(14px)', tab:'background', sw:'linear-gradient(135deg,#cfe8d8,#7fb69e)' },
+  { id:'bgsoftblur', name:'Soft blur', css:'blur(6px) brightness(1.05)', tab:'background', sw:'linear-gradient(135deg,#e0f2fe,#93c5fd)' },
+  { id:'bgdim', name:'Dim', css:'brightness(.72)', tab:'background', sw:'linear-gradient(135deg,#4a5568,#1a202c)' },
+  { id:'bggreen', name:'Green', css:'none', tint:'rgba(0,150,90,.28)', tab:'background', sw:'linear-gradient(135deg,#34d399,#065f46)' },
+  { id:'bgblue', name:'Blue', css:'none', tint:'rgba(30,100,220,.28)', tab:'background', sw:'linear-gradient(135deg,#60a5fa,#1e3a8a)' },
+  { id:'bgpink', name:'Pink', css:'none', tint:'rgba(236,72,153,.26)', tab:'background', sw:'linear-gradient(135deg,#f9a8d4,#be185d)' },
+  { id:'bgpurple', name:'Purple', css:'none', tint:'rgba(124,58,237,.28)', tab:'background', sw:'linear-gradient(135deg,#c4b5fd,#5b21b6)' },
+  { id:'bgorange', name:'Orange', css:'none', tint:'rgba(249,115,22,.26)', tab:'background', sw:'linear-gradient(135deg,#fdba74,#c2410c)' },
+  { id:'bgteal', name:'Teal', css:'none', tint:'rgba(13,148,136,.28)', tab:'background', sw:'linear-gradient(135deg,#5eead4,#0f766e)' },
+  { id:'bgsunset', name:'Sunset sky', css:'none', grad:['rgba(255,140,60,.34)','rgba(120,40,160,.30)'], tab:'background', sw:'linear-gradient(180deg,#ffb347,#7c3aed)' },
+  { id:'bgocean', name:'Ocean', css:'none', grad:['rgba(56,189,248,.30)','rgba(8,80,160,.34)'], tab:'background', sw:'linear-gradient(180deg,#7dd3fc,#075985)' },
+  { id:'bgforest', name:'Forest', css:'none', grad:['rgba(74,222,128,.26)','rgba(20,83,45,.36)'], tab:'background', sw:'linear-gradient(180deg,#86efac,#14532d)' },
+  { id:'bgnight', name:'Night', css:'brightness(.82) saturate(1.1)', grad:['rgba(20,30,90,.30)','rgba(0,0,20,.38)'], tab:'background', sw:'linear-gradient(180deg,#1e3a8a,#020617)' },
+  { id:'bgrose', name:'Rose', css:'none', grad:['rgba(255,182,201,.30)','rgba(190,24,93,.28)'], tab:'background', sw:'linear-gradient(180deg,#fbcfe8,#be185d)' },
 ];
 let filterOutTrack = null, filterLightOn = false;
+
+// Light animated overlays (few particles, cheap) — sent to the peer too.
+function drawFilterOverlay(ctx, w, h, kind) {
+  const t = performance.now() / 1000;
+  const N = 22;
+  ctx.save();
+  for (let i = 0; i < N; i++) {
+    const seed = (i * 137.5) % 1, seed2 = (i * 71.3) % 1;
+    const speed = 0.05 + seed2 * 0.06;
+    let x, y;
+    if (kind === 'hearts' || kind === 'bubbles' || kind === 'fireflies') {
+      y = h * (1 - ((t * speed + seed) % 1));
+      x = w * seed2 + Math.sin(t * 1.4 + i) * 14;
+    } else {
+      y = h * ((t * speed + seed) % 1);
+      x = w * seed2 + Math.sin(t + i * 2) * 10;
+    }
+    const r = 5 + seed * 9;
+    const tw = 0.55 + 0.45 * Math.sin(t * 3 + i * 1.7);
+    if (kind === 'hearts') {
+      ctx.fillStyle = `rgba(244,63,94,${0.75 * tw})`;
+      ctx.beginPath();
+      ctx.moveTo(x, y + r * 0.9);
+      ctx.bezierCurveTo(x - r * 1.4, y - r * 0.2, x - r * 0.6, y - r * 1.3, x, y - r * 0.4);
+      ctx.bezierCurveTo(x + r * 0.6, y - r * 1.3, x + r * 1.4, y - r * 0.2, x, y + r * 0.9);
+      ctx.fill();
+    } else if (kind === 'stars' || kind === 'sparkle') {
+      ctx.fillStyle = `rgba(250,204,21,${tw})`;
+      ctx.beginPath();
+      for (let k = 0; k < 8; k++) {
+        const a = k * Math.PI / 4, rr = k % 2 ? r * 0.4 : r;
+        const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr;
+        k ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+      }
+      ctx.closePath(); ctx.fill();
+    } else if (kind === 'snow') {
+      ctx.fillStyle = `rgba(255,255,255,${0.85 * tw})`;
+      ctx.beginPath(); ctx.arc(x, y, r * 0.45, 0, 7); ctx.fill();
+    } else if (kind === 'bubbles') {
+      ctx.strokeStyle = `rgba(186,230,253,${0.8 * tw})`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke();
+    } else if (kind === 'petals') {
+      ctx.fillStyle = `rgba(249,168,212,${0.8 * tw})`;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(t + i);
+      ctx.beginPath(); ctx.ellipse(0, 0, r, r * 0.55, 0, 0, 7); ctx.fill(); ctx.restore();
+    } else if (kind === 'confetti') {
+      const cols = ['#f87171', '#facc15', '#4ade80', '#60a5fa', '#e879f9'];
+      ctx.fillStyle = cols[i % cols.length];
+      ctx.save(); ctx.translate(x, y); ctx.rotate(t * 2 + i);
+      ctx.fillRect(-r * 0.6, -r * 0.3, r * 1.2, r * 0.6); ctx.restore();
+    } else if (kind === 'fireflies') {
+      ctx.fillStyle = `rgba(190,242,100,${tw})`;
+      ctx.beginPath(); ctx.arc(x, y, 3.2, 0, 7); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
 function stopFilterTrack() {
   cancelAnimationFrame(filterRaf); filterRaf = null;
   if (filterOutTrack) { try { filterOutTrack.stop(); } catch {} filterOutTrack = null; }
@@ -1044,6 +1130,8 @@ function applyFilter(mode) {
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height); // full frame, no zoom/crop
     ctx.filter = 'none';
     if (def.tint) { ctx.fillStyle = def.tint; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+    if (def.grad) { const g = ctx.createLinearGradient(0, 0, 0, canvas.height); g.addColorStop(0, def.grad[0]); g.addColorStop(1, def.grad[1]); ctx.fillStyle = g; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+    if (def.overlay) drawFilterOverlay(ctx, canvas.width, canvas.height, def.overlay);
     filterRaf = requestAnimationFrame(draw);
   };
   draw();
@@ -1059,11 +1147,11 @@ function openFilterScreen() {
     scr = document.createElement('div'); scr.id = 'filterScreen';
     scr.innerHTML = `
       <div class="fs-top">
-        <button type="button" id="fsBack" aria-label="Back">←</button>
+        <button type="button" id="fsBack" aria-label="Back"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M20 12H5M11 6l-6 6 6 6"/></svg></button>
         <span class="fs-spacer"></span>
-        <button type="button" id="fsFlip" aria-label="Flip camera">🔄</button>
-        <button type="button" id="fsLight" aria-label="Light">💡</button>
-        <button type="button" id="fsEffects" aria-label="Effects">🎭</button>
+        <button type="button" id="fsFlip" aria-label="Flip camera"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 15a8 8 0 0 1-14 3l-2-2"/><path d="M20 4v4h-4M4 20v-4h4"/></svg></button>
+        <button type="button" id="fsLight" aria-label="Light"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 1 4 10.5c-.7.6-1 1.4-1 2.5H9c0-1.1-.3-1.9-1-2.5A6 6 0 0 1 12 3z"/></svg></button>
+        <button type="button" id="fsEffects" aria-label="Effects"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M12 2l1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8zM19 15l.9 3.1L23 19l-3.1.9L19 23l-.9-3.1L15 19l3.1-.9z"/></svg></button>
       </div>
       <div class="fs-preview"><video id="fsVideo" autoplay playsinline muted></video></div>
       <div class="fs-label" id="fsLabel">None</div>
@@ -1072,7 +1160,7 @@ function openFilterScreen() {
         <button type="button" data-tab="effects">Effects</button>
         <button type="button" data-tab="filters">Filters</button>
         <button type="button" data-tab="background">Background</button>
-        <button type="button" id="fsFlip2" aria-label="Flip camera">🔄</button>
+        <button type="button" id="fsFlip2" aria-label="Flip camera"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 15a8 8 0 0 1-14 3l-2-2"/><path d="M20 4v4h-4M4 20v-4h4"/></svg></button>
       </div>`;
     document.body.appendChild(scr);
     scr.querySelector('#fsBack').onclick = () => { scr.hidden = true; };
@@ -1227,7 +1315,7 @@ setInterval(()=>{
   document.querySelectorAll('#videoGrid .tile:not(.me)').forEach(tile=>{
     const v=tile.querySelector('video'); if(!v) return;
     let av=tile.querySelector('.tile-avatar');
-    if(!av){ av=document.createElement('div'); av.className='tile-avatar'; av.textContent='👤'; tile.appendChild(av); }
+    if(!av){ av=document.createElement('div'); av.className='tile-avatar'; av.innerHTML='<svg viewBox="0 0 24 24" width="84" height="84" fill="#fff"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5z"/></svg>'; tile.appendChild(av); }
     const track=v.srcObject&&v.srcObject.getVideoTracks&&v.srcObject.getVideoTracks()[0];
     const off=!track||track.muted||track.readyState==='ended'||!v.videoWidth;
     av.hidden=!off;
