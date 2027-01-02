@@ -1120,3 +1120,5 @@ body.dark button.item,body.dark .nc-row{background:#111b21}
 #callPanel .ctl:has(#muteBtn){order:5!important}
 #callPanel .ctl:has(#endCallBtn){order:6!important}
 #callPanel .ctl>span{font-size:11.5px}
+#callArea.audio-mode #callPanel{grid-template-columns:repeat(5,1fr)}
+#callArea.audio-mode #callPanel .ctl:has(#flipBtn){display:none!important}
