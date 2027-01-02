@@ -925,13 +925,21 @@ $('holdBtn').onclick = () => {
 $('flipBtn').onclick = async () => {
   if (!localStream || !localStream.getVideoTracks().length) { alert('Flip works in a video call.'); return; }
   try {
-    facing = facing === 'user' ? 'environment' : 'user';
-    const extra = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: 640, height: 480 } });
+    const want = facing === 'user' ? 'environment' : 'user';
+    let extra;
+    try {
+      extra = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: want }, width: 640, height: 480 } });
+    } catch {
+      extra = await navigator.mediaDevices.getUserMedia({ video: { facingMode: want, width: 640, height: 480 } });
+    }
+    facing = want;
     const track = extra.getVideoTracks()[0];
     const old = localStream.getVideoTracks()[0];
     localStream.removeTrack(old); old.stop();
     localStream.addTrack(track);
     replaceVideoTrack(track);
+    const meV = document.querySelector('#tile-me video');
+    if (meV) meV.style.transform = facing === 'user' ? 'scaleX(-1)' : 'none';
   } catch { alert('Other camera not available on this phone.'); }
 };
 $('filterBtn').onclick = () => {

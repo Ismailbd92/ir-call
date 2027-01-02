@@ -1088,3 +1088,5 @@ button.item,.nc-row{width:100%;margin:0;border:0;outline:0;border-radius:0;
 button.item:focus,button.item:focus-visible,.nc-row:focus,.nc-row:focus-visible{outline:0}
 .newchat-rows{width:100%}
 body.dark button.item,body.dark .nc-row{background:#111b21}
+
+#randomStatic{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#222;image-rendering:pixelated}

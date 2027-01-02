@@ -376,7 +376,7 @@ window.openRandom = () => {
 async function startRandom() {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
-    random = { pc: null, stream, partner: null, searching: true };
+    random = { pc: null, stream, partner: null, searching: true, facing: 'user' };
     showRandomStage('Finding someone…');
     await queueRandom();
   } catch (e) {
@@ -386,10 +386,12 @@ async function startRandom() {
 function showRandomStage(status) {
   const el = randomOverlay(`
    <div class="random-stage">
-    <video id="randomRemote" autoplay playsinline></video>
+    <canvas id="randomStatic" width="160" height="284" aria-hidden="true"></canvas>
+    <video id="randomRemote" autoplay playsinline style="display:none"></video>
     <video id="randomLocal" autoplay playsinline muted></video>
     <div id="randomStatus">${esc(status)}</div>
     <div class="random-controls">
+      <button id="randomFlip" class="ghost" type="button">🔄 Flip</button>
       <button id="randomNext" class="primary" type="button">Next ⏭</button>
       <button id="randomReport" class="ghost" type="button">Report</button>
       <button id="randomBlock" class="ghost" type="button">Block</button>
@@ -397,6 +399,9 @@ function showRandomStage(status) {
     </div>
    </div>`);
   $('randomLocal').srcObject = random.stream;
+  $('randomLocal').style.transform = random.facing === 'user' ? 'scaleX(-1)' : 'none';
+  startRandomStatic();
+  $('randomFlip').onclick = () => flipRandomCamera();
   $('randomNext').onclick = () => nextRandom();
   $('randomStop').onclick = () => stopRandom(true);
   $('randomReport').onclick = async () => {
@@ -414,6 +419,59 @@ function showRandomStage(status) {
     nextRandom();
   };
   return el;
+}
+
+// TV static (ঝিরঝিরানি) while finding someone: tiny canvas, ~12fps,
+// stops itself when the stage is replaced or a stranger connects.
+let randomStaticTimer = null;
+function startRandomStatic() {
+  clearInterval(randomStaticTimer);
+  const cv = $('randomStatic');
+  if (!cv) return;
+  const ctx = cv.getContext('2d');
+  const img = ctx.createImageData(cv.width, cv.height);
+  const draw = () => {
+    if (!cv.isConnected || cv.style.display === 'none') { clearInterval(randomStaticTimer); return; }
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const v = (Math.random() * 255) | 0;
+      d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+  };
+  draw();
+  randomStaticTimer = setInterval(draw, 85);
+}
+function stopRandomStatic() {
+  clearInterval(randomStaticTimer);
+  const cv = $('randomStatic');
+  if (cv) cv.style.display = 'none';
+}
+// Front <-> rear camera in random video (also while still searching).
+async function flipRandomCamera() {
+  if (!random || !random.stream) return;
+  const want = random.facing === 'user' ? 'environment' : 'user';
+  try {
+    let extra;
+    try {
+      extra = await navigator.mediaDevices.getUserMedia(
+        { video: { facingMode: { exact: want }, width: 640, height: 480 } });
+    } catch {
+      extra = await navigator.mediaDevices.getUserMedia(
+        { video: { facingMode: want, width: 640, height: 480 } });
+    }
+    const track = extra.getVideoTracks()[0];
+    const old = random.stream.getVideoTracks()[0];
+    if (random.pc) {
+      const sender = random.pc.getSenders().find(x => x.track && x.track.kind === 'video');
+      if (sender) await sender.replaceTrack(track).catch(() => {});
+    }
+    if (old) { random.stream.removeTrack(old); old.stop(); }
+    random.stream.addTrack(track);
+    random.facing = want;
+    const lv = $('randomLocal');
+    if (lv) { lv.srcObject = random.stream; lv.style.transform = want === 'user' ? 'scaleX(-1)' : 'none'; }
+  } catch { alert('Other camera not available on this phone.'); }
 }
 async function queueRandom() {
   const { data: partner, error } = await sb().rpc('random_match');
@@ -441,7 +499,7 @@ function connectRandom(partner, iOffer) {
   const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
   random.pc = pc;
   random.stream.getTracks().forEach(t => pc.addTrack(t, random.stream));
-  pc.ontrack = e => { const v = $('randomRemote'); if (v) v.srcObject = e.streams[0]; };
+  pc.ontrack = e => { const v = $('randomRemote'); if (v) { v.srcObject = e.streams[0]; v.style.display = 'block'; } stopRandomStatic(); };
   pc.onicecandidate = e => {
     if (e.candidate) window.__irCall.signal(partner, 'random-ice', e.candidate).catch(() => {});
   };
@@ -463,7 +521,7 @@ async function nextRandom(noSignal) {
 }
 async function stopRandom(hide) {
   if (!random) { if (hide) $('randomView').hidden = true; return; }
-  clearInterval(random.poll);
+  clearInterval(random.poll); clearInterval(randomStaticTimer);
   if (random.partner) window.__irCall.signal(random.partner, 'random-next', {}).catch(() => {});
   if (random.pc) random.pc.close();
   random.stream.getTracks().forEach(t => t.stop());
