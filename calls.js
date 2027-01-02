@@ -91,6 +91,9 @@ function hideCallScreen() {
   const area = $('callArea');
   area.hidden = true;
   area.style.display = 'none';
+  const ap=$('addPicker'); if(ap) ap.hidden=true;
+  const gb=$('callGreenBar'); if(gb) gb.hidden=true;
+  const cf=$('callFloat'); if(cf) cf.hidden=true;
 }
 
 function refreshGridMode() {
@@ -165,7 +168,7 @@ function startTimer() {
   $('callTimer').hidden = false;
   const tick = () => {
     const s = Math.floor((Date.now() - callStartedAt) / 1000);
-    const mm = String(Math.floor(s / 60)).padStart(2, '0');
+    const mm = String(Math.floor(s / 60));
     const ss = String(s % 60).padStart(2, '0');
     $('callTimer').textContent = mm + ':' + ss;
   };
@@ -582,6 +585,25 @@ async function addParticipant(user) {
   }
 }
 
+function openAddPicker() {
+  const list = $('addList');
+  const groupMembers = (currentChat && currentChat.type === 'group') ? (currentChat.memberProfiles || []) : [];
+  const byId = {};
+  [...groupMembers, ...(friends || [])].forEach(u => { byId[u.id] = u; });
+  const candidates = Object.values(byId)
+    .filter(u => u.id !== me.id && !callParticipants.includes(u.id))
+    .sort((a, b) => groupMembers.some(g => g.id === b.id) - groupMembers.some(g => g.id === a.id));
+  list.innerHTML = candidates.length ? '' : '<p class="empty">No friends to add. Add friends in Contacts first.</p>';
+  candidates.forEach(u => {
+    const row = document.createElement('div');
+    row.className = 'item clickable';
+    row.innerHTML = `${avatarHtml(nameOf(u), isOnline(u))}<span class="grow"><span class="name">${esc(nameOf(u))}</span><span class="preview" style="display:block">@${esc(u.username || '')}</span></span><button class="primary small" type="button">Add</button>`;
+    row.onclick = () => addParticipant(u);
+    list.appendChild(row);
+  });
+  $('addPicker').hidden = false;
+}
+
 function endCall(notify) {
   stopRing();
   const durSec = callStartedAt ? Math.floor((Date.now() - callStartedAt) / 1000) : 0;
@@ -722,6 +744,7 @@ async function applySpeaker() {
 }
 window.irApplySpeaker = applySpeaker;
 window.irSpeakerOn = () => speakerOn;
+$('addClose').onclick = () => { $('addPicker').hidden = true; };
 $('speakerBtn').onclick = async () => {
   primeAudio();
   speakerOn = !speakerOn;
@@ -1059,24 +1082,47 @@ window.irCheckCallLink = async () => {
 const prevOnEnter = window.irOnEnter;
 window.irOnEnter = () => { if (prevOnEnter) prevOnEnter(); window.irCheckCallLink(); };
 
-// Call screen layout: minimize, add-person, More sheet, message, noise cancel
+// Call screen layout (reference): minimize -> green bar + floating
+// window over chat; More = reactions + Share/Send message/Noise.
 (function(){
   const area=document.getElementById('callArea'); if(!area) return;
   const mini=document.getElementById('callMini');
-  document.getElementById('callMinBtn').onclick=()=>{
-    document.getElementById('callMiniName').textContent=document.getElementById('callName').textContent;
-    area.classList.add('minimized'); mini.hidden=false;
+  const green=document.getElementById('callGreenBar');
+  const floatBox=document.getElementById('callFloat');
+  document.body.appendChild(green); document.body.appendChild(floatBox);
+  let greenTimer=null;
+  const paintGreen=()=>{
+    const t=document.getElementById('callTimer');
+    document.getElementById('callGreenText').textContent=
+      document.getElementById('callName').textContent + (t && !t.hidden ? '  ·  ' + t.textContent : '');
   };
-  mini.onclick=()=>{ area.classList.remove('minimized'); mini.hidden=true; };
+  window.irMinimizeCall=()=>{
+    area.classList.add('minimized'); mini.hidden=true;
+    green.hidden=false; floatBox.hidden=false; paintGreen();
+    clearInterval(greenTimer); greenTimer=setInterval(paintGreen,1000);
+    const remote=document.querySelector('#videoGrid .tile:not(.me) video');
+    const meV=document.querySelector('#tile-me video');
+    const fr=document.getElementById('callFloatRemote'), fm=document.getElementById('callFloatMe');
+    fr.srcObject=remote?remote.srcObject:null;
+    fm.srcObject=meV?meV.srcObject:null;
+    document.getElementById('callFloatAvatar').hidden=!!(remote&&remote.srcObject&&remote.videoWidth);
+    fr.play&&fr.play().catch(()=>{}); fm.play&&fm.play().catch(()=>{});
+  };
+  window.irExpandCall=()=>{
+    area.classList.remove('minimized'); mini.hidden=true;
+    green.hidden=true; floatBox.hidden=true; clearInterval(greenTimer);
+  };
+  document.getElementById('callMinBtn').onclick=()=>window.irMinimizeCall();
+  mini.onclick=()=>window.irExpandCall();
+  floatBox.onclick=()=>window.irExpandCall();
+  green.onclick=e=>{ if(!e.target.closest('button')) window.irExpandCall(); };
+  document.getElementById('callGreenMute').onclick=()=>document.getElementById('muteBtn').click();
+  document.getElementById('callGreenEnd').onclick=()=>document.getElementById('endCallBtn').click();
   const sheet=document.getElementById('callMoreSheet');
-  const extra=document.getElementById('callMoreExtra');
-  ['holdBtn','filterBtn'].forEach(id=>{
-    const b=document.getElementById(id); if(b&&b.parentElement) extra.appendChild(b.parentElement);
-  });
+  document.getElementById('callAddTopBtn').onclick=()=>openAddPicker();
   document.getElementById('moreCallBtn').onclick=()=>{ sheet.hidden=!sheet.hidden; };
   document.getElementById('callMsgBtn').onclick=()=>{
-    sheet.hidden=true; area.classList.add('minimized'); mini.hidden=false;
-    document.getElementById('callMiniName').textContent=document.getElementById('callName').textContent;
+    sheet.hidden=true; window.irMinimizeCall();
     const input=document.getElementById('messageText')||document.querySelector('#viewChat input, #viewChat textarea');
     if(input) setTimeout(()=>input.focus(),150);
   };
@@ -1092,8 +1138,20 @@ window.irOnEnter = () => { if (prevOnEnter) prevOnEnter(); window.irCheckCallLin
     }
   };
   const origHide=hideCallScreen;
-  hideCallScreen=function(){ area.classList.remove('minimized'); mini.hidden=true; sheet.hidden=true; origHide(); };
+  hideCallScreen=function(){ window.irExpandCall(); sheet.hidden=true; origHide(); };
 })();
+
+// Remote video off -> big round avatar over their tile
+setInterval(()=>{
+  document.querySelectorAll('#videoGrid .tile:not(.me)').forEach(tile=>{
+    const v=tile.querySelector('video'); if(!v) return;
+    let av=tile.querySelector('.tile-avatar');
+    if(!av){ av=document.createElement('div'); av.className='tile-avatar'; av.textContent='👤'; tile.appendChild(av); }
+    const track=v.srcObject&&v.srcObject.getVideoTracks&&v.srcObject.getVideoTracks()[0];
+    const off=!track||track.muted||track.readyState==='ended'||!v.videoWidth;
+    av.hidden=!off;
+  });
+},1000);
 
 // Incoming preview / swipe accept / message / reactions / share row
 let incomingPreviewStream=null, incomingVideoOff=false, incomingPreviewToken=0;
@@ -1146,6 +1204,7 @@ function showCallReaction(emoji){
     document.getElementById('screenBtn').click();
   };
   document.querySelectorAll('#callReactions button').forEach(b=>b.onclick=async()=>{
+    if(b.id==='reactPlus'){ irToast('More reactions coming soon'); return; }
     const emoji=b.textContent.trim(); showCallReaction(emoji);
     document.getElementById('callMoreSheet').hidden=true;
     for(const id of callParticipants) if(id!==me.id) signal(id,'call-reaction',{emoji}).catch(()=>{});
