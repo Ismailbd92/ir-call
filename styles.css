@@ -1090,3 +1090,13 @@ button.item:focus,button.item:focus-visible,.nc-row:focus,.nc-row:focus-visible{
 body.dark button.item,body.dark .nc-row{background:#111b21}
 
 #randomStatic{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#222;image-rendering:pixelated}
+
+/* v54: call toast + filter picker (colour-only filters, no zoom) */
+#irToast{position:fixed;left:50%;bottom:calc(110px + env(safe-area-inset-bottom));transform:translate(-50%,16px);background:rgba(17,27,33,.94);color:#e9edef;padding:11px 18px;border-radius:999px;font-size:14px;z-index:200;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;max-width:88vw;text-align:center;box-shadow:0 8px 28px rgba(0,0,0,.45)}
+#irToast.show{opacity:1;transform:translate(-50%,0)}
+#filterMenu{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:96;display:flex;align-items:flex-end;justify-content:center}
+#filterMenu[hidden]{display:none!important}
+.filter-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.filter-chip{display:flex;flex-direction:column;align-items:center;gap:7px;padding:12px 6px;border-radius:14px;border:2px solid transparent;background:rgba(127,127,127,.14);color:inherit;font-size:14px;cursor:pointer}
+.filter-chip.sel{border-color:#00a884}
+.filter-sw{width:52px;height:52px;border-radius:50%;display:block;box-shadow:inset 0 0 0 2px rgba(255,255,255,.35)}

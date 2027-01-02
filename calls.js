@@ -601,7 +601,7 @@ function endCall(notify) {
   $('muteBtn').classList.remove('active');
   $('camBtn').classList.remove('active');
   clearTimeout(outgoingTimeout); pendingIce = {};
-  onHold = false; filterMode = 'none';
+  onHold = false; filterMode = 'none'; cancelAnimationFrame(filterRaf); filterRaf = null; if (typeof filterOutTrack !== 'undefined' && filterOutTrack) { try { filterOutTrack.stop(); } catch {} filterOutTrack = null; }
   if (screenStream) { screenStream.getTracks().forEach(t => t.stop()); screenStream = null; }
   const jb = document.getElementById('joinableBar'); if (jb) jb.hidden = true;
   ['holdBtn','filterBtn','screenBtn'].forEach(id => { const b = $(id); if (b) b.classList.remove('active'); });
@@ -631,7 +631,7 @@ $('camBtn').onclick = async () => {
       $('callArea').classList.add('video-mode'); $('callArea').classList.remove('audio-mode');
       videoTile('me', 'You', localStream, true);
       $('camBtn').classList.add('active');
-    } catch (e) { alert('Camera could not start.'); }
+    } catch (e) { irToast('Camera could not start.'); }
     return;
   }
   track.enabled = !track.enabled;
@@ -896,6 +896,16 @@ function replaceVideoTrack(track) {
     meTile.srcObject = ms;
   }
 }
+// Small in-app toast (no ugly browser alert in calls)
+let irToastTimer = null;
+function irToast(msg) {
+  let el = document.getElementById('irToast');
+  if (!el) { el = document.createElement('div'); el.id = 'irToast'; document.body.appendChild(el); }
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(irToastTimer);
+  irToastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+}
 window.showJoinable = s => {
   let bar = document.getElementById('joinableBar');
   if (!bar) { bar = document.createElement('div'); bar.id = 'joinableBar'; document.body.appendChild(bar); }
@@ -923,7 +933,7 @@ $('holdBtn').onclick = () => {
     .forEach(id => signal(id, 'call-hold', { on: onHold }).catch(() => {}));
 };
 $('flipBtn').onclick = async () => {
-  if (!localStream || !localStream.getVideoTracks().length) { alert('Flip works in a video call.'); return; }
+  if (!localStream || !localStream.getVideoTracks().length) { irToast('Flip works in a video call.'); return; }
   try {
     const want = facing === 'user' ? 'environment' : 'user';
     let extra;
@@ -937,90 +947,127 @@ $('flipBtn').onclick = async () => {
     const old = localStream.getVideoTracks()[0];
     localStream.removeTrack(old); old.stop();
     localStream.addTrack(track);
-    replaceVideoTrack(track);
+    if (filterMode !== 'none' && !screenStream) applyFilter(filterMode);
+    else replaceVideoTrack(track);
     const meV = document.querySelector('#tile-me video');
     if (meV) meV.style.transform = facing === 'user' ? 'scaleX(-1)' : 'none';
-  } catch { alert('Other camera not available on this phone.'); }
+  } catch { irToast('Other camera not available on this phone.'); }
 };
-$('filterBtn').onclick = () => {
-  const modes = ['none', 'blur', 'warm', 'bw'];
-  filterMode = modes[(modes.indexOf(filterMode) + 1) % modes.length];
-  $('filterBtn').classList.toggle('active', filterMode !== 'none');
-  $('callStatus').textContent = 'Background/filter: ' + filterMode;
-  cancelAnimationFrame(filterRaf);
-  if (!localStream || !localStream.getVideoTracks().length) return;
+// Filters are COLOUR only. Canvas keeps the camera's real size/aspect
+// (portrait on phones) and draws the full frame — no zoom, no crop,
+// no dark circle/vignette. Same track goes to preview and the peer.
+const IR_FILTERS = [
+  { id: 'none',   name: 'Normal', css: 'none',                                   sw: 'linear-gradient(135deg,#9db8a6,#5b7a68)' },
+  { id: 'bright', name: 'Bright', css: 'brightness(1.18) contrast(1.05)',        sw: 'linear-gradient(135deg,#ffe9b8,#f5c542)' },
+  { id: 'warm',   name: 'Warm',   css: 'sepia(.4) saturate(1.35) brightness(1.05)', sw: 'linear-gradient(135deg,#f2a65a,#c96f2e)' },
+  { id: 'vivid',  name: 'Vivid',  css: 'saturate(1.55) contrast(1.12)',          sw: 'linear-gradient(135deg,#37c978,#1f7ae0)' },
+  { id: 'soft',   name: 'Soft',   css: 'brightness(1.1) contrast(.92) saturate(1.1)', sw: 'linear-gradient(135deg,#f6d5e0,#c9a7eb)' },
+  { id: 'bw',     name: 'B&W',    css: 'grayscale(1) contrast(1.08)',            sw: 'linear-gradient(135deg,#e8e8e8,#555)' },
+];
+let filterOutTrack = null;
+function stopFilterTrack() {
+  cancelAnimationFrame(filterRaf); filterRaf = null;
+  if (filterOutTrack) { try { filterOutTrack.stop(); } catch {} filterOutTrack = null; }
+}
+function applyFilter(mode) {
+  filterMode = mode;
+  const btn = $('filterBtn');
+  if (btn) btn.classList.toggle('active', mode !== 'none');
+  stopFilterTrack();
+  if (!localStream || !localStream.getVideoTracks().length) {
+    if (mode !== 'none') irToast('Filter works in a video call.');
+    return;
+  }
   const srcTrack = localStream.getVideoTracks()[0];
-  if (filterMode === 'none') { replaceVideoTrack(srcTrack); return; }
+  if (mode === 'none') { replaceVideoTrack(srcTrack); $('callStatus').textContent = 'Filter: Normal'; return; }
+  const def = IR_FILTERS.find(f => f.id === mode) || IR_FILTERS[0];
   const video = document.createElement('video');
   video.muted = true; video.playsInline = true;
   video.srcObject = new MediaStream([srcTrack]);
   video.play().catch(() => {});
   const canvas = document.createElement('canvas');
-  canvas.width = 640; canvas.height = 480;
   const ctx = canvas.getContext('2d');
+  const sizeCanvas = () => {
+    let w = video.videoWidth, h = video.videoHeight;
+    if (!w || !h) { const st = srcTrack.getSettings ? srcTrack.getSettings() : {}; w = st.width || 480; h = st.height || 640; }
+    const scale = Math.min(1, 960 / Math.max(w, h));
+    canvas.width = Math.max(2, Math.round(w * scale / 2) * 2);
+    canvas.height = Math.max(2, Math.round(h * scale / 2) * 2);
+  };
+  sizeCanvas();
+  video.addEventListener('loadedmetadata', sizeCanvas);
   const draw = () => {
-    if (filterMode === 'blur') {
-      ctx.filter = 'blur(18px)';
-      ctx.drawImage(video, -40, -40, 720, 560);
-      ctx.filter = 'none';
-      ctx.save();
-      ctx.beginPath(); ctx.ellipse(320, 240, 170, 220, 0, 0, 7); ctx.clip();
-      ctx.drawImage(video, 0, 0, 640, 480);
-      ctx.restore();
-    } else {
-      ctx.filter = filterMode === 'warm' ? 'sepia(.45) saturate(1.4)' : 'grayscale(1)';
-      ctx.drawImage(video, 0, 0, 640, 480);
-      ctx.filter = 'none';
-    }
+    if (filterMode !== mode) return;
+    if (video.videoWidth && (canvas.width === 0 || Math.abs(canvas.width / canvas.height - video.videoWidth / video.videoHeight) > 0.02)) sizeCanvas();
+    ctx.filter = def.css;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height); // full frame, no zoom/crop
+    ctx.filter = 'none';
     filterRaf = requestAnimationFrame(draw);
   };
   draw();
   const out = canvas.captureStream(24).getVideoTracks()[0];
-  if (out) replaceVideoTrack(out);
+  if (out) { filterOutTrack = out; replaceVideoTrack(out); }
+  $('callStatus').textContent = 'Filter: ' + def.name;
+}
+$('filterBtn').onclick = () => {
+  let menu = document.getElementById('filterMenu');
+  if (!menu) { menu = document.createElement('div'); menu.id = 'filterMenu'; document.body.appendChild(menu); }
+  menu.innerHTML = '<div class="tools-card"><h3>Video filter</h3><div class="filter-grid">' +
+    IR_FILTERS.map(f => `<button type="button" class="filter-chip${f.id === filterMode ? ' sel' : ''}" data-filter="${f.id}"><span class="filter-sw" style="background:${f.sw}"></span>${f.name}</button>`).join('') +
+    '</div><button type="button" class="ghost wide" id="filterClose">Close</button></div>';
+  menu.hidden = false;
+  menu.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => {
+    applyFilter(b.dataset.filter);
+    menu.querySelectorAll('.filter-chip').forEach(c => c.classList.toggle('sel', c === b));
+  });
+  document.getElementById('filterClose').onclick = () => { menu.hidden = true; };
+  menu.onclick = e => { if (e.target === menu) menu.hidden = true; };
 };
 $('pipBtn').onclick = async () => {
   const v = document.querySelector('#videoGrid .tile:not(.me) video') ||
             document.querySelector('#tile-me video');
   if (!v || !document.pictureInPictureEnabled || !v.requestPictureInPicture) {
-    alert('Picture-in-Picture is not supported in this browser.'); return;
+    irToast('Picture-in-Picture is not supported in this browser.'); return;
   }
   try {
     if (document.pictureInPictureElement) await document.exitPictureInPicture();
     else await v.requestPictureInPicture();
-  } catch { alert('Picture-in-Picture could not start.'); }
+  } catch { irToast('Picture-in-Picture could not start.'); }
 };
 $('screenBtn').onclick = async () => {
   if (screenStream) {
     screenStream.getTracks().forEach(t => t.stop()); screenStream = null;
     const cam = localStream && localStream.getVideoTracks()[0];
-    if (cam) replaceVideoTrack(cam);
+    if (cam && filterMode !== 'none') applyFilter(filterMode);
+    else if (cam) replaceVideoTrack(cam);
     $('screenBtn').classList.remove('active');
     $('callStatus').textContent = 'Screen sharing stopped';
     return;
   }
   if (!navigator.mediaDevices.getDisplayMedia) {
-    alert('Screen sharing is not supported on this phone/browser (most phone browsers block it). Try a computer browser.');
+    irToast('Screen sharing works on a computer browser.');
     return;
   }
   try {
     screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+    stopFilterTrack();
     const track = screenStream.getVideoTracks()[0];
     track.onended = () => $('screenBtn').click();
     replaceVideoTrack(track);
     $('screenBtn').classList.add('active');
     $('callStatus').textContent = 'Sharing your screen';
-  } catch { alert('Screen sharing was cancelled or blocked.'); }
+  } catch { irToast('Screen sharing was cancelled or blocked.'); }
 };
 $('outputBtn').onclick = async () => {
   const els = document.querySelectorAll('#videoGrid .tile:not(.me) video');
   if (!els.length || !els[0].setSinkId || !navigator.mediaDevices.enumerateDevices) {
-    alert('This phone/browser does not let IR Call choose speaker/Bluetooth. Use the Speaker button or phone audio settings.');
+    irToast('Use the Speaker button or phone audio settings for speaker/Bluetooth.');
     return;
   }
   try {
     await navigator.mediaDevices.getUserMedia({ audio: true }).then(s => s.getTracks().forEach(t => t.stop())).catch(() => {});
     const outs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audiooutput');
-    if (!outs.length) { alert('No audio outputs found.'); return; }
+    if (!outs.length) { irToast('No audio outputs found.'); return; }
     let menu = document.getElementById('outputMenu');
     if (!menu) { menu = document.createElement('div'); menu.id = 'outputMenu'; document.body.appendChild(menu); }
     menu.innerHTML = '<div class="tools-card"><h3>Audio output</h3>' + outs.map((d, i) =>
@@ -1034,7 +1081,7 @@ $('outputBtn').onclick = async () => {
       menu.hidden = true;
     });
     document.getElementById('outputClose').onclick = () => { menu.hidden = true; };
-  } catch (e) { alert('Audio output picker failed: ' + e.message); }
+  } catch (e) { irToast('Audio output picker failed.'); }
 };
 window.irCreateCallLink = async (video) => {
   const code = Math.random().toString(36).slice(2, 8);
@@ -1042,7 +1089,7 @@ window.irCreateCallLink = async (video) => {
     '&host=' + encodeURIComponent(me.username || '') + (video ? '&video=1' : '');
   localStorage.setItem('ir_call_link', code);
   if (navigator.share) navigator.share({ title: 'IR Call link', text: 'Join my IR Call', url: link }).catch(() => {});
-  else { await navigator.clipboard.writeText(link).catch(() => {}); alert('Call link copied:\n' + link); }
+  else { await navigator.clipboard.writeText(link).catch(() => {}); irToast('Call link copied'); }
   return link;
 };
 $('callLinkBtn').onclick = () => window.irCreateCallLink(callVideo);
@@ -1056,9 +1103,9 @@ window.irCheckCallLink = async () => {
   if (!confirm('Join @' + host + "'s IR Call?")) return;
   const { data } = await sb.rpc('search_profiles', { q: host });
   const user = (data || []).find(u => (u.username || '').toLowerCase() === host.toLowerCase()) || (data || [])[0];
-  if (!user) { alert('Call link host not found.'); return; }
+  if (!user) { irToast('Call link host not found.'); return; }
   await signal(user.id, 'call-link-request', { code, video: q.get('video') === '1' });
-  alert('Request sent. Wait for @' + host + ' to accept — the call will ring here.');
+  irToast('Request sent. Wait for @' + host + ' to accept.');
 };
 const prevOnEnter = window.irOnEnter;
 window.irOnEnter = () => { if (prevOnEnter) prevOnEnter(); window.irCheckCallLink(); };
