@@ -12,8 +12,18 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g,
 
 const sb = window.supabase.createClient(
   window.IRVOICE_CONFIG.supabaseUrl,
-  window.IRVOICE_CONFIG.supabasePublishableKey
+  window.IRVOICE_CONFIG.supabasePublishableKey,
+  { auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
+      // v51: the default Web-Locks lock can hang forever in some phone
+      // WebViews / restored tabs, so getSession and sign-in never
+      // return and the app "won't open". A no-op lock removes that hang.
+      lock: async (_name, _acquireTimeout, fn) => fn()
+  } }
 );
+window.__irBoot = true;
 
 let me = null;            // my profile row (+ email from auth)
 let friends = [];         // accepted friends' profiles
@@ -264,10 +274,24 @@ $('phoneSubmit').onclick = async () => {
   const email = phoneToEmail(digits);
   $('phoneSubmit').disabled = true;
   try {
-    // 1) Existing account? Log in.
-    const { data, error } = await withTimeout(
-      sb.auth.signInWithPassword({ email, password }), 20000,
-      'Internet is slow. Please check your connection and tap Continue again.');
+    localStorage.setItem('ir_last_phone', $('phone').value.trim());
+    localStorage.setItem('ir_last_country', $('countryCode').value);
+    // 1) Existing account? Log in. Also try the number as typed and with
+    // the other common country code, in case the wrong country is
+    // selected (that looked like "cannot enter the app").
+    const cand = [digits];
+    for (const cc of ['', '880', '39']) {
+      const alt = normalizePhone($('phone').value, cc);
+      if (/^\d{8,15}$/.test(alt) && !cand.includes(alt)) cand.push(alt);
+    }
+    let data = null, error = null;
+    for (const c of cand) {
+      ({ data, error } = await withTimeout(
+        sb.auth.signInWithPassword({ email: phoneToEmail(c), password }), 20000,
+        'Internet is slow. Please check your connection and tap Continue again.'));
+      if (!error && data.user) break;
+      if (error && /confirm/i.test(error.message || '')) break;
+    }
     if (!error && data.user) { enter(data.user); return; }
     if (error && /confirm/i.test(error.message || '')) {
       $('loginError').textContent = 'Login is not ready yet. Please try again shortly.';
@@ -467,7 +491,7 @@ async function heartbeat() {
   await sb.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', me.id);
 }
 
-withTimeout(sb.auth.getSession(), 15000, 'slow').then(({ data }) => {
+withTimeout(sb.auth.getSession(), 8000, 'slow').then(({ data }) => {
   if (data.session && data.session.user) enter(data.session.user);
 }).catch(() => {
   // Session check stuck (slow network): stay on login, user can log in
@@ -476,6 +500,13 @@ withTimeout(sb.auth.getSession(), 15000, 'slow').then(({ data }) => {
     $('loginError').textContent =
       'Internet is slow. Please write your number and password and tap Continue.';
 });
+try {
+  const lp = localStorage.getItem('ir_last_phone');
+  const lc = localStorage.getItem('ir_last_country');
+  if (lp) $('phone').value = lp;
+  if (lc && [...$('countryCode').options].some(o => o.value === lc))
+    $('countryCode').value = lc;
+} catch {}
 sb.auth.onAuthStateChange((_event, session) => {
   if (session && session.user && !entered) enter(session.user);
 });

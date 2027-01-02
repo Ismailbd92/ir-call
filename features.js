@@ -452,9 +452,9 @@ function connectRandom(partner, iOffer) {
     }).catch(() => {});
   }
 }
-async function nextRandom() {
+async function nextRandom(noSignal) {
   if (!random) return;
-  if (random.partner) window.__irCall.signal(random.partner, 'random-next', {}).catch(() => {});
+  if (random.partner && !noSignal) window.__irCall.signal(random.partner, 'random-next', {}).catch(() => {});
   if (random.pc) random.pc.close();
   random.pc = null; random.partner = null; random.searching = true;
   await sb().from('random_queue').delete().eq('user_id', me().id);
@@ -562,9 +562,14 @@ async function endLive() {
   clearInterval(live.poll);
   if (live.host) {
     await sb().from('lives').update({ active: false, ended_at: new Date().toISOString() }).eq('id', live.id);
+    Object.keys(live.peers).forEach(uid =>
+      window.__irCall.signal(uid, 'live-end', {}).catch(() => {}));
     Object.values(live.peers).forEach(pc => pc.close());
     if (live.stream) live.stream.getTracks().forEach(t => t.stop());
-  } else if (live.pc) live.pc.close();
+  } else {
+    if (live.hostId) window.__irCall.signal(live.hostId, 'live-leave', {}).catch(() => {});
+    if (live.pc) live.pc.close();
+  }
   live = null;
   $('randomView').hidden = true;
 }
@@ -583,9 +588,12 @@ window.irExtraSignal = async s => {
     } else if (s.type === 'random-ice' && random.pc) {
       try { await random.pc.addIceCandidate(new RTCIceCandidate(s.payload)); } catch {}
     } else if (s.type === 'random-next') {
+      // Only the current partner leaving counts; never signal back
+      // (that caused an endless Next ping-pong between two phones).
+      if (!random.partner || s.from !== random.partner) return true;
       const st = $('randomStatus');
       if (st) st.textContent = 'Stranger left. Finding someone…';
-      nextRandom();
+      nextRandom(true);
     }
     return true;
   }
@@ -611,6 +619,13 @@ window.irExtraSignal = async s => {
       const ans = await pc.createAnswer();
       await pc.setLocalDescription(ans);
       await window.__irCall.signal(s.from, 'live-answer', { type: ans.type, sdp: ans.sdp });
+    } else if (s.type === 'live-leave' && live && live.host && live.peers[s.from]) {
+      live.peers[s.from].close(); delete live.peers[s.from];
+    } else if (s.type === 'live-end' && live && !live.host) {
+      if (live.pc) live.pc.close();
+      clearInterval(live.poll); live = null;
+      const lv = $('randomView'); if (lv) lv.hidden = true;
+      alert('Live ended.');
     } else if (s.type === 'live-answer' && live && live.peers[s.from]) {
       await live.peers[s.from].setRemoteDescription(new RTCSessionDescription(s.payload));
     } else if (s.type === 'live-ice') {

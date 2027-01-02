@@ -662,8 +662,16 @@ SECTIONS.deleteAccount = () => {
       }
       setMsg('Deletion request saved. Your account will be deleted by the team. Logging out…');
     } else setMsg('Account deleted. Logging out…');
-    localStorage.removeItem('ir_settings_v1');
-    setTimeout(async () => { await sb.auth.signOut(); location.reload(); }, 1600);
+    // Clear every local IR Call key + the saved login, so the deleted
+    // account cannot silently sign back in on this phone.
+    try {
+      Object.keys(localStorage).filter(k => k.startsWith('ir_') || k.startsWith('sb-'))
+        .forEach(k => localStorage.removeItem(k));
+    } catch {}
+    setTimeout(async () => {
+      try { await sb.auth.signOut({ scope: 'local' }); } catch {}
+      location.reload();
+    }, 1600);
   };
 };
 

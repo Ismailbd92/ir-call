@@ -763,6 +763,7 @@ function leaveVoiceChat() {
     window.__irCall.signal(u.id, 'vc-leave', { convId: vc.convId }).catch(() => {}));
   Object.values(vc.peers).forEach(pc => pc.close());
   vc.stream.getTracks().forEach(t => t.stop());
+  const box = $('vcAudioBox'); if (box) box.remove();
   vc = null; closeSheet();
 }
 function vcPeer(userId, label) {
@@ -772,10 +773,15 @@ function vcPeer(userId, label) {
   vc.stream.getTracks().forEach(t => pc.addTrack(t, vc.stream));
   pc.onicecandidate = e => { if (e.candidate) window.__irCall.signal(userId, 'vc-ice', e.candidate).catch(() => {}); };
   pc.ontrack = e => {
-    const box = $('vcAudios'); if (!box) return;
-    const a = document.createElement('audio');
-    a.autoplay = true; a.srcObject = e.streams[0];
-    box.appendChild(a); a.play().catch(() => {});
+    // Persistent audio elements OUTSIDE the sheet: re-rendering the
+    // member list used to wipe them, so the second joiner heard nothing.
+    let box = $('vcAudioBox');
+    if (!box) { box = document.createElement('div'); box.id = 'vcAudioBox';
+      box.style.display = 'none'; document.body.appendChild(box); }
+    let a = box.querySelector('audio[data-uid="' + userId + '"]');
+    if (!a) { a = document.createElement('audio'); a.dataset.uid = userId;
+      a.autoplay = true; a.playsInline = true; box.appendChild(a); }
+    a.srcObject = e.streams[0]; a.play().catch(() => {});
   };
   vc.members[userId] = label;
   if (!$('toolsSheet').hidden) showVoiceChat();
@@ -814,6 +820,9 @@ window.irExtraSignal = async s => {
       try { await vc.peers[s.from].addIceCandidate(new RTCIceCandidate(s.payload)); } catch {}
     } else if (s.type === 'vc-leave') {
       if (vc.peers[s.from]) { vc.peers[s.from].close(); delete vc.peers[s.from]; }
+      const ab = $('vcAudioBox');
+      if (ab) { const el = ab.querySelector('audio[data-uid="' + s.from + '"]');
+        if (el) el.remove(); }
       delete vc.members[s.from];
       if (!$('toolsSheet').hidden) showVoiceChat();
     }

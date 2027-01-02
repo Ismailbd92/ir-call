@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>IR Call — Chat</title>
 <style>[hidden]{display:none!important}</style>
-<link rel="stylesheet" href="styles.css?v=50">
+<link rel="stylesheet" href="styles.css?v=51">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#ffffff">
 <meta name="mobile-web-app-capable" content="yes">
@@ -541,14 +541,43 @@
  </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="icons.js?v=50"></script>
-<script src="config.js?v=50"></script>
-<script src="app.js?v=50"></script>
-<script src="calls.js?v=50"></script>
-<script src="settings.js?v=50"></script>
-<script src="features.js?v=50"></script>
-<script src="tools.js?v=50"></script>
+<script>
+// Boot watchdog (v51): if the app code did not start within 7 seconds
+// (stale cache, broken service worker, blocked script), show one big
+// fix button instead of a dead login screen. Works with no other code.
+window.__irBoot=false;
+setTimeout(function(){
+  if(window.__irBoot)return;
+  var o=document.createElement('div');
+  o.setAttribute('style','position:fixed;inset:0;background:#fff;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;font-family:sans-serif');
+  o.innerHTML='<div style="font-size:28px;font-weight:700;color:#0b7a6e">IR Call</div>'+
+    '<p style="color:#333;max-width:320px">The app did not start. Tap the button below to fix it and open fresh.</p>'+
+    '<button id="irBootFix" style="background:#0b7a6e;color:#fff;border:0;border-radius:24px;padding:16px 32px;font-size:18px;font-weight:600">Fix and open IR Call</button>';
+  document.body.appendChild(o);
+  document.getElementById('irBootFix').onclick=async function(){
+    this.disabled=true;this.textContent='Fixing… please wait';
+    try{
+      if('serviceWorker' in navigator){
+        var regs=await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map(function(r){return r.unregister();}));
+      }
+      if(window.caches){
+        var keys=await caches.keys();
+        await Promise.all(keys.map(function(k){return caches.delete(k);}));
+      }
+    }catch(e){}
+    location.replace(location.pathname+'?fresh='+Date.now());
+  };
+},7000);
+</script>
+<script src="supabase.js?v=51"></script>
+<script src="icons.js?v=51"></script>
+<script src="config.js?v=51"></script>
+<script src="app.js?v=51"></script>
+<script src="calls.js?v=51"></script>
+<script src="settings.js?v=51"></script>
+<script src="features.js?v=51"></script>
+<script src="tools.js?v=51"></script>
 <script>
 // "App not opening? Tap here to fix": clears the cached app files and
 // service worker (NOT the login), then reloads fresh from the server.
@@ -583,7 +612,7 @@ if('serviceWorker' in navigator){
     location.reload();
   });
   window.addEventListener('load',function(){
-    navigator.serviceWorker.register('sw.js?v=50').then(function(r){
+    navigator.serviceWorker.register('sw.js?v=51').then(function(r){
       r.update();
       if(r.waiting)r.waiting.postMessage({type:'SKIP_WAITING'});
       r.addEventListener('updatefound',function(){

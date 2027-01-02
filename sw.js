@@ -1,5 +1,5 @@
-const CACHE='ir-call-v50';
-const SHELL=['./','index.html?v=50','styles.css?v=50','icons.js?v=50','config.js?v=50','app.js?v=50','calls.js?v=50','settings.js?v=50','features.js?v=50','tools.js?v=50','manifest.webmanifest','icon-192.png','icon-512.png'];
+const CACHE='ir-call-v51';
+const SHELL=['./','index.html?v=51','supabase.js?v=51','styles.css?v=51','icons.js?v=51','config.js?v=51','app.js?v=51','calls.js?v=51','settings.js?v=51','features.js?v=51','tools.js?v=51','manifest.webmanifest','icon-192.png','icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',e=>{
@@ -7,7 +7,7 @@ self.addEventListener('fetch',e=>{
   if(e.request.method!=='GET'||url.origin!==self.location.origin)return;
   // Network-first: a reopened app always gets the newest UI when online,
   // cache is only an offline fallback.
-  e.respondWith(fetch(e.request).then(res=>{
+  e.respondWith(fetch(e.request,{cache:'no-store'}).then(res=>{
     const copy=res.clone();
     caches.open(CACHE).then(c=>c.put(e.request,copy));
     return res;
